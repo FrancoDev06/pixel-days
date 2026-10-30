@@ -1,0 +1,44 @@
+"use strict";
+// Navigation entre onglets et démarrage (hors ligne : service worker)
+
+function show(view) {
+  if (view === "search") { show("list"); $("#q").focus(); return; }
+  if (S.view === "scan" && view !== "scan") stopScan();
+  S.view = view;
+  $$(".tab").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
+  $("#searchbar").hidden = view !== "list";
+  if (view === "list") renderList();
+  if (view === "scan") { $("#scan-result").innerHTML = ""; SC.last = null; startScan(); }
+  if (view === "bought") renderBought();
+  if (view === "settings") renderSettings();
+}
+$$(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-goto]");
+  if (g) show(g.dataset.goto);
+});
+
+// Après une modification : vue courante, fiche ouverte et budget
+function refreshAll() {
+  renderBudget();
+  if (S.view === "list") {
+    const y = window.scrollY, shown = L.shown;
+    renderList();
+    while (L.shown < Math.min(shown, L.rows.length)) appendRows();
+    window.scrollTo({ top: y });
+  }
+  if (S.view === "bought") renderBought();
+  if (S.view === "settings") renderSettings();
+  renderSheet();
+}
+
+(async function boot() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  await loadAll();
+  $("#event").textContent = S.pack?.event?.replace("Pixel Days ", "") || "2027";
+  restoreListPrefs();
+  renderBudget();
+  applyWake();
+  show(S.pack ? "list" : "settings");
+})();

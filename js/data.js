@@ -1,0 +1,163 @@
+"use strict";
+// Données : pack MobyVault + modifications du téléphone, prix de référence, offres, import du pack, export des achats
+
+/* ------------------------------------------------------------------ chargement */
+async function loadAll() {
+  const [pack, edits, offers, codes, settings] = await Promise.all([
+    DB.get("kv", "pack"), DB.all("edits"), DB.all("offers"), DB.all("codes"), DB.get("kv", "settings")]);
+  S.settings = settings || {};
+  S.edits = new Map(edits);
+  S.offers = offers.map(([, o]) => o);
+  S.codes = new Map(Object.entries(pack?.barcodes || {}));
+  for (const [code, pg] of codes) S.codes.set(code, pg);
+  setPack(pack);
+}
+
+function setPack(pack) {
+  S.pack = pack;
+  S.games = pack?.games || [];
+  S.byKey = new Map(S.games.map((g) => [keyOf(g.p, g.g), g]));
+  S.platforms = new Map((pack?.platforms || []).map((p) => [p.id, p]));
+  for (const g of S.games) {
+    g.k = keyOf(g.p, g.g);
+    g.n = norm(g.t);
+    g.nc = g.n.replace(/ /g, "");
+    g.ni = g.n.split(" ").map((w) => w[0]).join("");   // initiales : « ff » trouve « final fantasy »
+    g.starts = new Set();
+    for (let i = 0, pos = 0, words = g.n.split(" "); i < words.length; pos += words[i++].length) g.starts.add(pos);
+  }
+  // Offres déjà importées sur le PC lors d'un salon précédent
+  for (const o of pack?.offers || []) {
+    if (!S.offers.some((x) => x.p === o.p && x.g === o.g && x.at === o.at)) S.offers.push({ ...o, fromPack: true });
+  }
+}
+
+// Chiffres romains en chiffres (« Final Fantasy VII » = « final fantasy 7 », donc « ff7 » le trouve)
+const ROMAN = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15 };
+function norm(t) {
+  return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()
+    .split(" ").map((w) => ROMAN[w] || w).join(" ");
+}
+
+/* ------------------------------------------------------------------ jeu courant */
+// Ce que je veux pour ce jeu : wishlist du pack + mes modifications sur le téléphone
+function wishOf(g) {
+  const e = S.edits.get(g.k);
+  if (!g.w && !e?.added) return null;
+  return { ...(g.w || {}), ...(e || {}) };
+}
+const platName = (p) => S.platforms.get(p)?.name || String(p);
+const prioOf = (w) => +(w?.priority || 2);
+const wantRegion = (g, w) => w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
+const wantCond = (w) => w?.condition || "loose";
+
+// Prix de référence : médiane eBay de l'édition et de l'état voulus, sinon PriceCharting, sinon prix net du PC
+function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w)) {
+  const e = g.e?.[region]?.[cond];
+  if (e) return { v: e[0], src: e[2] ? "eBay (annonces)" : "eBay", n: e[1] };
+  const pc = g.pc?.[region]?.[cond];
+  if (pc != null) return { v: pc, src: "PriceCharting" };
+  if (w?.price_seen != null) return { v: w.price_seen, src: "prix net" };
+  return null;
+}
+
+function offersOf(g) {
+  return S.offers.filter((o) => o.p === g.p && o.g === g.g).sort((a, b) => a.price - b.price);
+}
+// Couleur d'un prix demandé : vert ≤ mon prix max, orange jusqu'à +15 %, rouge au-delà (sans prix max : la référence)
+function priceClass(price, g, w = wishOf(g)) {
+  const limit = w?.price_max ?? refPrice(g, w)?.v;
+  if (price == null || limit == null) return "";
+  return price <= limit ? "good" : price <= limit * 1.15 ? "near" : "bad";
+}
+
+/* ------------------------------------------------------------------ modifications */
+let lastUndo = null;
+async function editGame(g, changes, label) {
+  const before = S.edits.has(g.k) ? { ...S.edits.get(g.k) } : null;
+  const next = { ...(before || {}), ...changes, p: g.p, g: g.g, title: g.t, changed_at: Date.now() / 1000 };
+  S.edits.set(g.k, next);
+  await DB.put("edits", next, g.k);
+  lastUndo = async () => {
+    if (before) { S.edits.set(g.k, before); await DB.put("edits", before, g.k); }
+    else { S.edits.delete(g.k); await DB.del("edits", g.k); }
+    refreshAll();
+  };
+  if (label) toast(label, { undo: lastUndo });
+  refreshAll();
+}
+
+async function addOffer(g, price, stand) {
+  const o = { p: g.p, g: g.g, price, stand: stand || "", at: Date.now() / 1000 };
+  o.id = await DB.tx("offers", "readwrite", (s) => s.add(o));
+  S.offers.push(o);
+  toast(`Offre notée : ${euro(price)}${stand ? ` (stand ${stand})` : ""}`, {
+    undo: async () => { S.offers = S.offers.filter((x) => x !== o); await DB.del("offers", o.id); refreshAll(); },
+  });
+  refreshAll();
+}
+async function removeOffer(o) {
+  S.offers = S.offers.filter((x) => x !== o);
+  if (o.id != null) await DB.del("offers", o.id);
+  refreshAll();
+}
+
+async function learnCode(code, g) {
+  S.codes.set(code, [g.p, g.g]);
+  await DB.put("codes", [g.p, g.g], code);
+}
+
+async function saveSettings(changes) {
+  Object.assign(S.settings, changes);
+  await DB.put("kv", S.settings, "settings");
+}
+
+/* ------------------------------------------------------------------ statistiques */
+function purchases() {
+  // Achats faits avec le téléphone (les jeux déjà possédés avant le salon ne comptent pas dans le budget)
+  return [...S.edits.values()].filter((e) => e.bought && e.bought_at).map((e) => {
+    const g = S.byKey.get(keyOf(e.p, e.g)) || { p: e.p, g: e.g, t: e.title, k: keyOf(e.p, e.g) };
+    const w = wishOf(g) || e;
+    const ref = refPrice(g, w, e.bought_condition || wantCond(w), e.bought_region || wantRegion(g, w));
+    return { g, e, ref, saved: ref && e.price_paid != null ? ref.v - e.price_paid : null };
+  }).sort((a, b) => b.e.bought_at - a.e.bought_at);
+}
+
+/* ------------------------------------------------------------------ import du pack */
+async function importPack(file, progress) {
+  const zip = await Zip.open(file);
+  progress(0, "Lecture des données…");
+  const pack = JSON.parse(await Zip.text(zip, "data.json"));
+  if (pack.app !== "pixel-days") throw new Error("ce zip n'est pas un pack Pixel Days");
+  const covers = [...zip.entries.values()].filter((e) => e.name.startsWith("covers/") && e.name.endsWith(".webp"));
+  if (covers.length) {
+    try { await navigator.storage?.persist?.(); } catch (e) {}
+    const BATCH = 400;
+    for (let i = 0; i < covers.length; i += BATCH) {
+      const part = await Promise.all(covers.slice(i, i + BATCH).map(async (e) =>
+        [e.name.slice(7, -5), await Zip.blob(zip, e, "image/webp")]));
+      await DB.putMany("covers", part);
+      progress((i + part.length) / covers.length, `Jaquettes : ${fmt(i + part.length)} / ${fmt(covers.length)}`);
+    }
+  }
+  pack.imported_at = Date.now() / 1000;
+  await DB.put("kv", pack, "pack");
+  coverCache.clear();
+  await loadAll();
+  return { games: pack.games.length, covers: covers.length };
+}
+
+/* ------------------------------------------------------------------ export des achats */
+function exportPayload() {
+  const items = [...S.edits.values()].map((e) => {
+    const { changed_at, added, ...rest } = e;
+    const g = S.byKey.get(keyOf(e.p, e.g));
+    if (added && !g?.w) Object.assign(rest, { tag: rest.tag || EVENT, condition: rest.condition || "loose",
+      region: rest.region || (g ? wantRegion(g, null) : S.pack?.preferred) });
+    return rest;
+  });
+  const codes = Object.fromEntries([...S.codes].filter(([c]) => !(S.pack?.barcodes || {})[c]));
+  return { app: "pixel-days", version: 1, exported: Date.now() / 1000, event: EVENT,
+    items, offers: S.offers.filter((o) => !o.fromPack).map(({ p, g, stand, price, at }) => ({ p, g, stand, price, at })), barcodes: codes };
+}

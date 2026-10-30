@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <title>Pixel Days</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 16 16"><path d="M3 3h3v1h1v1h2V4h1V3h3v1h1v4h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4V9H3V8H2V4h1z"/></svg></div>
+    <div class="brand-txt"><strong>Pixel Days</strong><span id="event">2027</span></div>
+  </div>
+  <button class="budget" id="budget" title="Budget">
+    <span class="b-line"><b id="b-spent">0 €</b><small id="b-left"></small></span>
+    <span class="mini-bar"><span id="b-bar"></span></span>
+  </button>
+</header>
+
+<main>
+  <!-- ============ LISTE ============ -->
+  <section class="view active" id="view-list">
+    <div class="assoc" id="assoc" hidden>
+      <span>Code <b id="assoc-code"></b> : touche le jeu correspondant</span>
+      <button class="icon-btn" id="assoc-cancel" aria-label="Annuler">✕</button>
+    </div>
+    <div class="chips" id="plat-chips"></div>
+    <div class="filters">
+      <div class="seg" id="f-scope">
+        <button class="active" data-v="list">Ma liste</button>
+        <button data-v="all">Catalogue</button>
+      </div>
+      <button class="chip" id="f-deals" title="Jeux avec une offre notée sous mon prix max">€ Affaires</button>
+      <button class="chip" id="f-more" aria-expanded="false">Filtres <b id="f-more-n"></b></button>
+      <button class="icon-btn" id="f-view" title="Liste / grille">▦</button>
+    </div>
+    <div class="filters more" id="f-more-panel" hidden>
+      <div class="seg" id="f-region">
+        <button class="active" data-v="">Toutes</button><button data-v="JP">JAP</button><button data-v="EU">EU</button><button data-v="US">US</button>
+      </div>
+      <div class="seg" id="f-cond">
+        <button class="active" data-v="">Tous états</button><button data-v="loose">Loose</button><button data-v="complet">Complet</button>
+      </div>
+      <div class="seg" id="f-prio">
+        <button class="active" data-v="">Toutes</button><button data-v="1">Indisp.</button><button data-v="2">Envie</button><button data-v="3">Bonus</button>
+      </div>
+      <label class="check"><input type="checkbox" id="f-bought"> Montrer les achetés</label>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="games" id="games"></div>
+    <div class="sentinel" id="sentinel"></div>
+    <div class="empty" id="empty"></div>
+  </section>
+
+  <!-- ============ SCANNER ============ -->
+  <section class="view" id="view-scan">
+    <div class="scan-box">
+      <video id="scan-video" playsinline muted></video>
+      <div class="scan-frame"></div>
+    </div>
+    <p class="scan-msg" id="scan-msg">Vise le code-barres de la boîte.</p>
+    <div class="field-row">
+      <input id="scan-manual" inputmode="numeric" placeholder="ou tape le code…">
+      <button class="btn" id="scan-go">OK</button>
+    </div>
+    <div class="scan-result" id="scan-result"></div>
+  </section>
+
+  <!-- ============ ACHATS ============ -->
+  <section class="view" id="view-bought">
+    <div class="tiles">
+      <div class="tile"><span class="eyebrow">Achetés</span><strong id="t-n">0</strong><small id="t-n-sub">&nbsp;</small></div>
+      <div class="tile"><span class="eyebrow">Dépensé</span><strong id="t-spent">0 €</strong><small id="t-left">&nbsp;</small></div>
+      <div class="tile wide"><span class="eyebrow">Économies vs cote</span><strong id="t-saved">0 €</strong><small id="t-saved-sub">&nbsp;</small></div>
+    </div>
+    <h2 class="sec">Mes achats</h2>
+    <div class="games" id="bought-list"></div>
+    <h2 class="sec">Offres repérées <small class="muted" id="offers-n"></small></h2>
+    <div id="offers-list"></div>
+  </section>
+
+  <!-- ============ RÉGLAGES ============ -->
+  <section class="view" id="view-settings">
+    <div class="card">
+      <h2>Pack MobyVault</h2>
+      <p class="muted" id="pack-info">Aucun pack importé.</p>
+      <label class="btn primary block"><input type="file" id="pack-file" accept=".zip,application/zip" hidden>⇩ Importer un pack</label>
+      <div class="progress" id="pack-progress" hidden><div class="bar"><div class="bar-fill" id="pack-bar"></div></div><small id="pack-msg"></small></div>
+      <p class="muted small">Dans MobyVault : Réglages → Pixel Days → Pack complet. Tes achats, offres et priorités notés ici sont gardés.</p>
+    </div>
+    <div class="card">
+      <h2>Budget du salon</h2>
+      <div class="field-row"><input id="set-budget" inputmode="decimal" placeholder="ex. 500"><span class="unit">€</span></div>
+    </div>
+    <div class="card">
+      <h2>Pratique</h2>
+      <label class="check"><input type="checkbox" id="set-wake"> Écran toujours allumé quand l'appli est ouverte</label>
+    </div>
+    <div class="card">
+      <h2>Retour vers le PC</h2>
+      <p class="muted" id="sync-info"></p>
+      <button class="btn primary block" id="export">⤓ Exporter mes achats</button>
+      <p class="muted small">Dans MobyVault : Réglages → Pixel Days → Importer les achats du téléphone.</p>
+      <button class="btn ghost block" id="clear-edits">Effacer mes modifications (après import sur le PC)</button>
+    </div>
+    <p class="muted small center" id="storage"></p>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button class="tab active" data-view="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Liste</button>
+  <button class="tab" data-view="search" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</button>
+  <button class="tab scan" data-view="scan" aria-label="Scanner"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M14 8v8M17 8v8"/></svg></button>
+  <button class="tab" data-view="bought"><svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg>Achats<span class="badge" id="nav-bought" hidden></span></button>
+  <button class="tab" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Réglages</button>
+</nav>
+
+<!-- Barre de recherche, toujours en bas (une main) -->
+<div class="searchbar" id="searchbar" hidden>
+  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  <input id="q" type="search" placeholder="Titre, ex. « zelda link past »" autocomplete="off" enterkeyhint="search">
+  <button class="icon-btn" id="q-clear" aria-label="Effacer">✕</button>
+</div>
+
+<!-- Fiche jeu -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true">
+    <div class="sheet-grip" data-close></div>
+    <div id="sheet-body"></div>
+  </div>
+</div>
+
+<!-- Mode vendeur -->
+<div class="seller" id="seller" hidden></div>
+<div class="lightbox" id="lightbox" hidden><img alt=""></div>
+<div class="toast" id="toast" hidden><span id="toast-msg"></span><button id="toast-undo" hidden>Annuler</button></div>
+
+<script src="js/core.js"></script>
+<script src="js/db.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/data.js"></script>
+<script src="js/covers.js"></script>
+<script src="js/list.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/scan.js"></script>
+<script src="js/bought.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
