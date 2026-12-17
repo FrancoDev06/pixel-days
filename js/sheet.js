@@ -4,7 +4,7 @@
 let SH = null;   // { g, buying }
 
 function openSheet(g, opts = {}) {
-  SH = { g, buying: !!opts.buying };
+  SH = { g, buying: !!opts.buying, open: opts.buying ? "buy" : null };
   renderSheet();
   $("#sheet").hidden = false;
   $(".sheet-panel").scrollTop = 0;
@@ -45,28 +45,34 @@ function renderSheet() {
   SH.shown = g.k;
   const w = wishOf(g), ref = refPrice(g, w), offers = offersOf(g);
   const best = offers[0];
+  const fam = familyOf(g), owned = ownedIn(fam).filter(([x]) => x !== g);
+  const edBtn = (x) => {
+    const v = wishOf(x), r = edRegion(x) || wantRegion(x, v);
+    return `<button class="${x === g ? "active" : ""} ${v?.bought ? "own" : v ? "want" : ""}" data-ed="${x.k}">${v?.bought ? "✓ " : v ? "♥ " : ""}${REGION[r] || platName(x.p)}</button>`;
+  };
   let html = `<div class="sh-head">
       <button class="cover" data-cover="${g.k}" data-act="zoom"><span class="nc">${esc(g.t)}</span></button>
       <div>
         <h1>${esc(g.t)}</h1>
-        <div class="g-meta"><span>${esc(platName(g.p))}</span>${g.y ? `<span>${g.y}</span>` : ""}${(g.r || []).map(regionBadge).join("")}
+        <div class="g-meta"><span>${esc(consoleName(g))}</span>${g.y ? `<span>${g.y}</span>` : ""}${fam.length < 2 ? regionBadge(edRegion(g)) : ""}
           ${w?.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}</div>
         <div class="sh-actions">
           <button class="btn" data-act="seller">👁 Mode vendeur</button>
           ${S.lastCode && !S.codes.has(S.lastCode) ? `<button class="btn ghost" data-act="assoc">▮▯ Associer le code ${esc(S.lastCode)}</button>` : ""}
         </div>
-      </div></div>`;
+      </div></div>
+    ${fam.length > 1 ? `<div class="ed-switch" role="group" aria-label="Édition">${fam.map(edBtn).join("")}</div>` : ""}
+    ${owned.length ? `<div class="own-banner">✓ Tu as déjà ce jeu : ${owned.map(([x, v]) => `${REGION[v.bought_region || edRegion(x)] || ""} ${ownCond(v).toLowerCase()}`).join(", ")}</div>` : ""}`;
 
   if (!w) {
     html += `<div class="sh-sec"><p class="muted">Ce jeu n'est pas dans ta wishlist.</p>
-      <button class="btn primary block" data-act="add">＋ Ajouter à ma liste (${EVENT})</button>
-      <button class="btn ok block" data-act="buy-now">✓ Je l'achète maintenant</button></div>`;
+      <div class="two"><button class="btn ok big-act" data-act="buy-now">✓ Je l'achète</button><button class="btn big-act" data-act="add">♥ Je le veux</button></div></div>`;
   } else if (w.bought && !SH.buying) {
     const saved = ref && w.price_paid != null ? ref.v - w.price_paid : null;
     html += `<div class="sh-sec bought-box">
-      <span class="eyebrow">Acheté ${w.bought_at ? new Date(w.bought_at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+      <span class="eyebrow">Déjà à toi${w.bought_at ? " · acheté " + new Date(w.bought_at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : ""}</span>
       <strong>${w.price_paid != null ? euro(w.price_paid) : "✓ Je l'ai"}</strong>
-      <span class="muted">${[w.bought_condition && COND[w.bought_condition], w.bought_region && REGION[w.bought_region], w.stand && `stand ${esc(w.stand)}`].filter(Boolean).join(" · ")}</span>
+      <span class="muted">${[ownCond(w), (w.bought_region || edRegion(g)) && REGION[w.bought_region || edRegion(g)], w.stand && `stand ${esc(w.stand)}`].filter(Boolean).join(" · ")}</span>
       ${saved != null ? `<span class="${saved >= 0 ? "good" : "bad"}">${saved >= 0 ? "Économie" : "Surcoût"} de ${euro(Math.abs(saved))} vs ${ref.src}</span>` : ""}
       ${w.note ? `<span class="muted">${esc(w.note)}</span>` : ""}
       <div class="two"><button class="btn" data-act="edit-buy">✎ Modifier</button><button class="btn ghost" data-act="unbuy">Annuler l'achat</button></div>
@@ -74,44 +80,50 @@ function renderSheet() {
   }
 
   if (w && (!w.bought || SH.buying)) {
+    // En haut : la cote et mon max en grand, la meilleure offre vue, et les deux gestes du salon
+    const cls = best ? priceClass(best.price, g, w) : "";
+    html += `<div class="quick">
+      <div class="q-prices">
+        <div><span class="eyebrow">Cote ${ref ? `<small>${esc(ref.src)}</small>` : ""}</span><strong>${ref ? euro(ref.v) : "—"}</strong><small>${COND[wantCond(w)]} · ${REGION[wantRegion(g, w)]}</small></div>
+        <div><span class="eyebrow">Mon max</span><strong class="max">${w.price_max != null ? euro(w.price_max) : "—"}</strong><small>${w.price_max != null ? "" : "à fixer plus bas"}</small></div>
+        ${best ? `<div><span class="eyebrow">Vu à</span><strong class="${cls}">${euro(best.price)}</strong><small>${best.stand ? "stand " + esc(best.stand) : "offre notée"}</small></div>` : ""}
+      </div>
+      <div class="two">
+        <button class="btn ok big-act ${SH.open === "buy" ? "on" : ""}" data-act="open-buy">✓ ${SH.buying && w.bought ? "Modifier l'achat" : "Je l'achète"}</button>
+        <button class="btn big-act ${SH.open === "offer" ? "on" : ""}" data-act="open-offer">€ Noter une offre</button>
+      </div></div>`;
+    if (SH.open === "buy") {
+      const bp = SH.buying ? w : {};
+      html += `<div class="sh-sec form-box">
+        <label class="field"><span>Prix payé</span><input class="big" id="buy-price" inputmode="decimal" placeholder="€" value="${bp.price_paid ?? (best ? best.price : "")}"></label>
+        ${segHtml("bought_condition", COND, bp.bought_condition || wantCond(w))}
+        ${segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
+        <div class="two">
+          <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? best?.stand ?? S.settings.lastStand ?? "")}"></label>
+          <label class="field"><span>Note</span><input id="buy-note" value="${esc(bp.note ?? "")}" placeholder="facultatif"></label>
+        </div>
+        <button class="btn ok block" data-act="buy">✓ Valider l'achat</button>
+      </div>`;
+    }
+    if (SH.open === "offer" || offers.length) {
+      html += `<div class="sh-sec"><span class="eyebrow">Offres repérées</span>
+        ${offers.map((o, i) => `<div class="offer"><div><b class="${priceClass(o.price, g, w)}">${euro(o.price)}</b>
+          <small>${o.stand ? `stand ${esc(o.stand)} · ` : ""}${new Date(o.at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</small></div>
+          <button class="btn" data-act="buy-offer" data-i="${i}">Acheté</button><button class="icon-btn" data-act="del-offer" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join("")}
+        ${SH.open === "offer" ? `<div class="form-box"><div class="two">
+          <label class="field"><span>Prix demandé</span><input id="of-price" inputmode="decimal" placeholder="€"></label>
+          <label class="field"><span>Stand</span><input id="of-stand" placeholder="ex. B12" value="${esc(S.settings.lastStand || "")}"></label>
+        </div>
+        <p class="legend" id="of-hint">Vert : sous mon prix max · orange : jusqu'à 15 % au-dessus · rouge : trop cher.</p>
+        <button class="btn block" data-act="offer">＋ Noter l'offre</button></div>` : ""}
+      </div>`;
+    }
     html += `<div class="sh-sec"><span class="eyebrow">Priorité</span>${segHtml("priority", PRIO, prioOf(w))}</div>
       <div class="sh-sec"><span class="eyebrow">Ce que je cherche</span>
         ${segHtml("condition", COND, wantCond(w))}
         ${segHtml("region", REGION, wantRegion(g, w))}
-        <div class="two">
-          <label class="field"><span>Mon prix max</span><input data-f="price_max" inputmode="decimal" value="${w.price_max ?? ""}" placeholder="—"></label>
-          <div class="field"><span>Référence</span><input readonly value="${ref ? euro(ref.v) : "—"}" title="${ref?.src || ""}"></div>
-        </div>
+        <label class="field"><span>Mon prix max</span><input data-f="price_max" inputmode="decimal" value="${w.price_max ?? ""}" placeholder="—"></label>
       </div>`;
-  }
-
-  if (SH.buying || !w?.bought) {
-    // Offres repérées sur les stands
-    html += `<div class="sh-sec"><span class="eyebrow">Offres repérées</span>
-      ${offers.map((o, i) => `<div class="offer"><div><b class="${priceClass(o.price, g, w)}">${euro(o.price)}</b>
-        <small>${o.stand ? `stand ${esc(o.stand)} · ` : ""}${new Date(o.at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</small></div>
-        <button class="btn" data-act="buy-offer" data-i="${i}">Acheté</button><button class="icon-btn" data-act="del-offer" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join("")}
-      <div class="two">
-        <label class="field"><span>Prix demandé</span><input id="of-price" inputmode="decimal" placeholder="€"></label>
-        <label class="field"><span>Stand</span><input id="of-stand" placeholder="ex. B12" value="${esc(S.settings.lastStand || "")}"></label>
-      </div>
-      <p class="legend" id="of-hint">Vert : sous mon prix max · orange : jusqu'à 15 % au-dessus · rouge : trop cher.</p>
-      <button class="btn block" data-act="offer">＋ Noter l'offre</button>
-    </div>`;
-  }
-
-  if (w && (!w.bought || SH.buying)) {
-    const bp = SH.buying ? w : {};
-    html += `<div class="sh-sec"><span class="eyebrow">${SH.buying && w.bought ? "Modifier l'achat" : "Je l'achète"}</span>
-      <label class="field"><span>Prix payé</span><input class="big" id="buy-price" inputmode="decimal" placeholder="€" value="${bp.price_paid ?? (best ? best.price : "")}"></label>
-      ${segHtml("bought_condition", COND, bp.bought_condition || wantCond(w))}
-      ${segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
-      <div class="two">
-        <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? best?.stand ?? S.settings.lastStand ?? "")}"></label>
-        <label class="field"><span>Note</span><input id="buy-note" value="${esc(bp.note ?? "")}" placeholder="facultatif"></label>
-      </div>
-      <button class="btn ok block" data-act="buy">✓ Valider l'achat</button>
-    </div>`;
   }
 
   html += `<div class="sh-sec"><span class="eyebrow">Prix</span>${priceTable(g, w)}</div>`;
@@ -136,16 +148,25 @@ $("#sheet").addEventListener("click", async (e) => {
     await editGame(g, { [field]: v });
     return;
   }
+  const ed = e.target.closest("[data-ed]");
+  if (ed) { SH.g = S.byKey.get(ed.dataset.ed) || g; SH.buying = false; SH.open = null; renderSheet(); return; }
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
+  if (act === "open-buy" || act === "open-offer") {
+    const want = act === "open-buy" ? "buy" : "offer";
+    SH.open = SH.open === want ? null : want;
+    renderSheet();
+    $(want === "buy" ? "#buy-price" : "#of-price")?.focus();
+    return;
+  }
   if (act === "zoom") {
     const url = await coverUrl(g.k);
     if (url) { $("#lightbox img").src = url; $("#lightbox").hidden = false; }
   }
   if (act === "seller") openSeller(g);
   if (act === "assoc") { await learnCode(S.lastCode, g); toast(`Code ${S.lastCode} associé à ${g.t}`); S.lastCode = null; renderSheet(); }
-  if (act === "add") await editGame(g, { added: true, tag: EVENT, condition: "loose", region: wantRegion(g, null) }, "Ajouté à ta liste");
-  if (act === "buy-now") { await editGame(g, { added: true, tag: EVENT, condition: "loose", region: wantRegion(g, null) }); SH.buying = true; renderSheet(); $("#buy-price")?.focus(); }
+  if (act === "add") await editGame(g, { added: true, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) }, "Ajouté à ta liste");
+  if (act === "buy-now") { await editGame(g, { added: true, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) }); SH.open = "buy"; renderSheet(); $("#buy-price")?.focus(); }
   if (act === "offer") {
     const price = num($("#of-price").value), stand = $("#of-stand").value.trim();
     if (price == null) return toast("Tape le prix demandé", { error: true });
@@ -166,7 +187,7 @@ $("#sheet").addEventListener("click", async (e) => {
     if ($("#buy-price").value.trim() && price == null) return toast("Prix payé illisible", { error: true });
     await buy(g, { price_paid: price, stand: $("#buy-stand").value.trim() || null, note: $("#buy-note").value.trim() || null });
   }
-  if (act === "edit-buy") { SH.buying = true; renderSheet(); }
+  if (act === "edit-buy") { SH.buying = true; SH.open = "buy"; renderSheet(); }
   if (act === "unbuy") {
     if (!confirmTap(e.target.closest("button"), "Appuie à nouveau pour annuler l'achat")) return;
     await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null }, "Achat annulé");
@@ -182,6 +203,7 @@ async function buy(g, values) {
   if (!w) Object.assign(changes, { added: true, tag: EVENT });
   if (values.stand) await saveSettings({ lastStand: values.stand });
   SH.buying = false;
+  SH.open = null;
   await editGame(g, changes, `✓ ${g.t} acheté${changes.price_paid != null ? ` ${euro(changes.price_paid)}` : ""}`);
   if (navigator.vibrate) navigator.vibrate(40);
 }

@@ -231,3 +231,52 @@ h2.sec { margin: 20px 2px 10px; display: flex; align-items: baseline; gap: 8px; 
   background: var(--surface-2); border: 1px solid var(--border-2); box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .9); animation: up .2s; }
 .toast.error { border-color: var(--err); }
 .toast button { color: var(--accent-2); font-weight: 700; padding: 6px 10px; }
+
+/* ---------- liste en sections, éditions regroupées ---------- */
+/* Une ligne par jeu, toutes éditions : liseré à gauche à la couleur de la priorité, « Déjà à toi » en vert */
+.g-row { grid-template-columns: 58px 1fr auto; padding: 9px 12px 9px 9px; border-left: 3px solid transparent; }
+.g-row .cover { width: 58px; }
+.g-row.p1 { border-left-color: var(--err); }
+.g-row.p2 { border-left-color: var(--accent); }
+.g-row.p3 { border-left-color: var(--faint); }
+.g-row.owned { background: linear-gradient(90deg, rgba(52, 211, 153, .07), var(--bg-2) 55%); }
+.g-title { font-size: 15px; }
+.g-meta .con { color: var(--muted); }
+.g-prices .ref { font: 700 16px var(--display); }
+.own-line { display: block; margin-top: 3px; font: 700 12px var(--font); color: var(--ok); }
+.rg.own { color: #04140d; background: var(--ok); border-color: var(--ok); }
+.rg.cat { opacity: .55; }
+.sec-head { position: sticky; top: 58px; z-index: 5; display: flex; align-items: baseline; gap: 8px; margin: 14px -16px 4px; padding: 8px 18px 6px;
+  font: 700 13px var(--display); text-transform: uppercase; letter-spacing: .08em; background: rgba(11, 13, 18, .9); backdrop-filter: blur(10px); }
+.sec-head:first-child { margin-top: 0; }
+.sec-head b { font: 700 12px var(--mono); color: var(--muted); }
+.sec-head::before { content: ""; width: 10px; height: 10px; border-radius: 3px; align-self: center; background: var(--accent); }
+.sec-head.p1::before { background: var(--err); box-shadow: 0 0 10px rgba(248, 113, 113, .7); }
+.sec-head.p3::before { background: var(--faint); }
+.sec-head.own::before { background: var(--ok); }
+.games.grid .sec-head { grid-column: 1 / -1; }
+.g-card { position: relative; }
+.g-card.p1 .cover { box-shadow: 0 0 0 2px var(--err); }
+.g-card .own-dot { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font: 700 12px var(--font); color: #04140d; background: var(--ok); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.g-card .ref { color: var(--text); }
+
+/* ---------- fiche : éditions, déjà à toi, gestes rapides ---------- */
+.ed-switch { display: flex; gap: 6px; margin: -4px 0 12px; }
+.ed-switch button { flex: 1; padding: 9px 6px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  font: 700 13px var(--mono); }
+.ed-switch button.want { color: var(--text); }
+.ed-switch button.own { color: var(--ok); border-color: rgba(52, 211, 153, .4); }
+.ed-switch button.active { border-color: var(--accent); background: rgba(124, 92, 255, .16); color: var(--text); }
+.own-banner { padding: 12px 14px; margin-bottom: 4px; border-radius: 14px; font-weight: 700; color: var(--ok);
+  background: rgba(52, 211, 153, .12); border: 1px solid rgba(52, 211, 153, .45); }
+.quick { margin-top: 4px; padding: 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border-2); display: flex; flex-direction: column; gap: 12px; }
+.q-prices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.q-prices > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.q-prices .eyebrow small { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
+.q-prices strong { font: 700 26px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.q-prices strong.max { color: var(--accent-2); }
+.q-prices small { font: 500 11px var(--mono); color: var(--faint); }
+.big-act { min-height: 54px; font-size: 15px; border-radius: 14px; }
+.big-act.on { box-shadow: 0 0 0 2px var(--accent-2); }
+.form-box { padding: 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }

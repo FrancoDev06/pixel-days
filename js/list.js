@@ -41,65 +41,112 @@ function fuzzy(list, q) {
 }
 
 /* ------------------------------------------------------------------ filtrage */
+// Chaque édition est filtrée, puis les éditions d'un même jeu sont regroupées sur une ligne (une « famille »)
+function keepGame(g) {
+  const w = wishOf(g);
+  if (L.scope === "list" && !w) return false;
+  if (w?.bought && !L.bought && !L.q) return false;
+  if (L.region && (w ? wantRegion(g, w) : null) !== L.region && !(!w && (edRegion(g) === L.region || g.r?.includes(L.region)))) return false;
+  if (L.cond && wantCond(w) !== L.cond) return false;
+  if (L.prio && String(prioOf(w)) !== L.prio) return false;
+  if (L.deals) {
+    const best = offersOf(g)[0];
+    if (!best || priceClass(best.price, g, w) !== "good") return false;
+  }
+  return true;
+}
+
+// Famille affichée : { f, items (éditions retenues), lead (celle montrée), prio (meilleure priorité voulue) }
+function family(f, items) {
+  const pref = S.pack?.preferred || "EU";
+  const wanted = items.filter((g) => { const w = wishOf(g); return w && !w.bought; });
+  const pool = wanted.length ? wanted : items;
+  const lead = [...pool].sort((a, b) => (prioOf(wishOf(a)) - prioOf(wishOf(b))) || ((edRegion(b) === pref) - (edRegion(a) === pref)))[0];
+  return { f, items, lead, prio: wanted.length ? Math.min(...wanted.map((g) => prioOf(wishOf(g)))) : 9 };
+}
+const familyRow = (g) => family(g.f, familyOf(g).filter((x) => x === g || wishOf(x)));
+
 function computeRows() {
   let list = S.games;
-  if (L.plat) list = list.filter((g) => g.p === L.plat);
+  if (L.plat) list = list.filter((g) => g.c === L.plat);
   const q = norm(L.q);
+  let found;
   if (q) {
     const toks = q.split(" "), compact = q.replace(/ /g, "");
-    let found = list.filter((g) => searchMatch(g, toks, compact));
+    found = list.filter((g) => searchMatch(g, toks, compact));
     L.fuzzy = !found.length;
     if (!found.length) found = fuzzy(list, q);
+  } else {
+    L.fuzzy = false;
+    found = list.filter(keepGame);
+  }
+  const groups = new Map();
+  for (const g of found) {
+    if (!groups.has(g.f)) groups.set(g.f, []);
+    groups.get(g.f).push(g);
+  }
+  const rows = [...groups].map(([f, items]) => family(f, items));
+  const byTitle = (a, b) => a.lead.n.localeCompare(b.lead.n);
+  if (q) {
     // Ma liste d'abord, puis les titres qui commencent par la recherche
-    return found.map((g) => [g, wishOf(g)]).sort(([a, wa], [b, wb]) =>
-      (!wa - !wb) || (!a.n.startsWith(q) - !b.n.startsWith(q)) || a.n.localeCompare(b.n)).map(([g]) => g);
-  }
-  L.fuzzy = false;
-  const rows = [];
-  for (const g of list) {
-    const w = wishOf(g);
-    if (L.scope === "list" && !w) continue;
-    if (w?.bought && !L.bought) continue;
-    if (L.region && (w ? wantRegion(g, w) : null) !== L.region && !(!w && g.r?.includes(L.region))) continue;
-    if (L.cond && wantCond(w) !== L.cond) continue;
-    if (L.prio && String(prioOf(w)) !== L.prio) continue;
-    if (L.deals) {
-      const best = offersOf(g)[0];
-      if (!best || priceClass(best.price, g, w) !== "good") continue;
-    }
-    rows.push(g);
-  }
-  if (L.scope === "list") rows.sort((a, b) => (prioOf(wishOf(a)) - prioOf(wishOf(b))) || a.n.localeCompare(b.n));
-  else rows.sort((a, b) => a.n.localeCompare(b.n));
+    const mine = (r) => r.items.some((g) => wishOf(g));
+    rows.sort((a, b) => (mine(b) - mine(a)) || (!a.lead.n.startsWith(q) - !b.lead.n.startsWith(q)) || byTitle(a, b));
+  } else if (L.scope === "list") rows.sort((a, b) => (a.prio - b.prio) || byTitle(a, b));
+  else rows.sort(byTitle);
+  // Sections par priorité : seulement dans ma liste, hors recherche
+  L.sections = !q && L.scope === "list";
+  L.counts = {};
+  if (L.sections) for (const r of rows) L.counts[r.prio] = (L.counts[r.prio] || 0) + 1;
   return rows;
 }
 
 /* ------------------------------------------------------------------ affichage */
 function regionBadge(r) { return r ? `<span class="rg ${r}">${REGION[r]}</span>` : ""; }
 
-function rowHtml(g) {
-  const w = wishOf(g), ref = refPrice(g, w), best = offersOf(g)[0];
-  const bought = w?.bought;
-  const meta = [
-    w ? `<span class="prio p${prioOf(w)}" title="${PRIO[prioOf(w)]}"></span>` : "",
-    !L.plat ? `<span>${esc(platName(g.p))}</span>` : "",
-    g.y ? `<span>${g.y}</span>` : "",
-    w ? regionBadge(wantRegion(g, w)) + `<span>${COND[wantCond(w)]}</span>` : (g.r || []).map(regionBadge).join(""),
+// Éditions de la ligne : celles voulues en pastilles, celles que j'ai en vert avec ✓
+function editionsHtml(row) {
+  const all = familyOf(row.lead);
+  const shown = all.filter((g) => wishOf(g) || row.items.includes(g));
+  if (shown.length < 2 && !ownedIn(shown).length) return regionBadge(edRegion(row.lead) || wantRegion(row.lead, wishOf(row.lead)));
+  return shown.map((g) => {
+    const w = wishOf(g), r = edRegion(g) || wantRegion(g, w);
+    return `<span class="rg ${r} ${w?.bought ? "own" : w ? "want" : "cat"}">${w?.bought ? "✓ " : ""}${REGION[r] || "?"}</span>`;
+  }).join("");
+}
+// Déjà à moi (une édition de ce jeu au moins) : bien visible, pour ne jamais racheter un doublon
+function ownedHtml(row) {
+  const owned = ownedIn(familyOf(row.lead));
+  if (!owned.length) return "";
+  return `<span class="own-line">✓ Déjà à toi · ${owned.map(([g, w]) => `${REGION[w.bought_region || edRegion(g)] || ""} ${ownCond(w).toLowerCase()}`.trim()).join(", ")}</span>`;
+}
+
+function rowHtml(row) {
+  if (!row.lead) row = familyRow(row);       // une édition seule (scanner) : sa famille
+  const g = row.lead, w = wishOf(g), ref = refPrice(g, w), best = offersOf(g)[0];
+  const owned = ownedIn(familyOf(g)).length > 0, allBought = owned && !row.items.some((x) => { const v = wishOf(x); return v && !v.bought; });
+  const cls = `${w ? "in" : ""} ${allBought ? "bought" : owned ? "owned" : ""} ${row.prio < 9 ? "p" + row.prio : ""}`;
+  const meta = [!L.plat ? `<span class="con">${esc(consoleName(g))}</span>` : "", g.y ? `<span>${g.y}</span>` : "", editionsHtml(row),
+    w && !w.bought ? `<span>${COND[wantCond(w)]}</span>` : "",
     w?.tag ? `<span class="tag">${esc(w.tag === EVENT ? "salon" : w.tag)}</span>` : "",
-    best ? `<span class="offer-chip ${priceClass(best.price, g, w)}">${euro(best.price)}</span>` : "",
-  ].join("");
+    best ? `<span class="offer-chip ${priceClass(best.price, g, w)}">${euro(best.price)}</span>` : ""].join("");
   if (L.grid) {
-    return `<button class="g-card ${w ? "in" : ""} ${bought ? "bought" : ""}" data-k="${g.k}">
-      ${coverHtml(g)}<span class="g-title">${bought ? '<span class="done-mark">✓</span> ' : ""}${esc(g.t)}</span>
-      <span class="g-meta">${!L.plat ? `<span>${esc(platName(g.p))}</span>` : ""}${ref ? `<span>${euro(ref.v)}</span>` : ""}${w?.price_max != null ? `<span class="max">≤ ${euro(w.price_max)}</span>` : ""}</span></button>`;
+    return `<button class="g-card ${cls}" data-k="${g.k}">
+      ${coverHtml(g)}${owned ? `<span class="own-dot">✓</span>` : ""}<span class="g-title">${esc(g.t)}</span>
+      <span class="g-meta">${editionsHtml(row)}${ref && !allBought ? `<span class="ref">${euro(ref.v)}</span>` : ""}</span></button>`;
   }
-  const prices = bought
-    ? `<span class="ref good">${euro(w.price_paid)}</span><span><span class="lbl">payé</span></span>`
+  const prices = allBought && w?.price_paid != null
+    ? `<span class="ref good">${euro(w.price_paid)}</span><span class="lbl">payé</span>`
     : `${ref ? `<span class="ref">${euro(ref.v)}</span>` : `<span class="lbl">pas de prix</span>`}${w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ""}`;
-  return `<button class="g-row ${w ? "in" : ""} ${bought ? "bought" : ""}" data-k="${g.k}">
+  return `<button class="g-row ${cls}" data-k="${g.k}">
     ${coverHtml(g)}
-    <span class="g-main"><span class="g-title">${bought ? '<span class="done-mark">✓</span> ' : ""}${esc(g.t)}</span><span class="g-meta">${meta}</span></span>
+    <span class="g-main"><span class="g-title">${esc(g.t)}</span>${ownedHtml(row)}<span class="g-meta">${meta}</span></span>
     <span class="g-prices">${prices}</span></button>`;
+}
+
+const SECTIONS = { 1: ["Indispensables", "p1"], 2: ["Envies", "p2"], 3: ["Bonus", "p3"], 9: ["Déjà à toi", "own"] };
+function sectionHtml(prio) {
+  const [label, cls] = SECTIONS[prio] || SECTIONS[2];
+  return `<h3 class="sec-head ${cls}"><span>${label}</span><b>${fmt(L.counts[prio] || 0)}</b></h3>`;
 }
 
 function renderList() {
@@ -115,18 +162,25 @@ function renderList() {
   renderChips();
   L.rows = computeRows();
   L.shown = 0;
+  L.lastPrio = null;
   $("#games").className = "games" + (L.grid ? " grid" : "");
   $("#games").innerHTML = "";
   appendRows();
-  $("#count").textContent = `${fmt(L.rows.length)} jeu${L.rows.length > 1 ? "x" : ""}` + (L.fuzzy && L.rows.length ? " · titres approchants" : "");
+  const n = L.rows.length;
+  $("#count").textContent = `${fmt(n)} jeu${n > 1 ? "x" : ""}` + (L.fuzzy && n ? " · titres approchants" : "");
   const e = $("#empty");
   e.innerHTML = L.q ? `<p>Aucun jeu ne ressemble à « ${esc(L.q)} ».</p>` : `<p>Rien à afficher avec ces filtres.</p>`;
-  e.classList.toggle("show", !L.rows.length);
+  e.classList.toggle("show", !n);
   $("#f-view").textContent = L.grid ? "☰" : "▦";
 }
 function appendRows() {
   const next = L.rows.slice(L.shown, L.shown + PAGE);
-  $("#games").insertAdjacentHTML("beforeend", next.map(rowHtml).join(""));
+  let html = "";
+  for (const r of next) {
+    if (L.sections && r.prio !== L.lastPrio) { html += sectionHtml(r.prio); L.lastPrio = r.prio; }
+    html += rowHtml(r);
+  }
+  $("#games").insertAdjacentHTML("beforeend", html);
   L.shown += next.length;
   watchCovers($("#games"));
 }
@@ -134,15 +188,16 @@ new IntersectionObserver((en) => {
   if (en[0].isIntersecting && S.view === "list" && L.shown < L.rows.length) appendRows();
 }, { rootMargin: "600px 0px" }).observe($("#sentinel"));
 
+// Une puce par console (toutes éditions), avec le nombre de jeux qu'il me reste à trouver
 function renderChips() {
   const left = new Map();
-  for (const g of S.games) {
-    const w = wishOf(g);
-    if (w && !w.bought) left.set(g.p, (left.get(g.p) || 0) + 1);
+  for (const [f, items] of S.families) {
+    if (items.some((g) => { const w = wishOf(g); return w && !w.bought; })) left.set(items[0].c, (left.get(items[0].c) || 0) + 1);
   }
   const total = [...left.values()].reduce((a, b) => a + b, 0);
-  const chip = (id, name, n) => `<button class="chip ${L.plat === id ? "active" : ""}" data-p="${id}">${esc(name)}${n ? `<b>${fmt(n)}</b>` : ""}</button>`;
-  $("#plat-chips").innerHTML = chip(0, "Toutes", total) + (S.pack.platforms || []).map((p) => chip(p.id, p.name, left.get(p.id))).join("");
+  const chip = (id, name, n) => `<button class="chip ${L.plat === id ? "active" : ""}" data-p="${esc(id)}">${esc(name)}${n ? `<b>${fmt(n)}</b>` : ""}</button>`;
+  const cons = [...S.consoles.values()].sort((a, b) => (left.get(b.key) || 0) - (left.get(a.key) || 0) || a.name.localeCompare(b.name));
+  $("#plat-chips").innerHTML = chip(0, "Toutes", total) + cons.map((c) => chip(c.key, c.name, left.get(c.key))).join("");
   $("#plat-chips .active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 
@@ -155,7 +210,7 @@ function moreFiltersCount() {
 $("#plat-chips").addEventListener("click", (e) => {
   const b = e.target.closest("[data-p]");
   if (!b) return;
-  L.plat = +b.dataset.p;
+  L.plat = b.dataset.p === "0" ? 0 : b.dataset.p;
   saveListPrefs();
   renderList();
   window.scrollTo({ top: 0 });
@@ -207,6 +262,7 @@ function saveListPrefs() {
 }
 function restoreListPrefs() {
   Object.assign(L, S.settings.list || {});
+  if (typeof L.plat === "number" && L.plat) L.plat = 0;    // ancienne puce (une console par édition) : toutes
   for (const [id, prop] of [["#f-scope", "scope"], ["#f-region", "region"], ["#f-cond", "cond"], ["#f-prio", "prio"]]) {
     $$(`${id} button`).forEach((b) => b.classList.toggle("active", b.dataset.v === String(L[prop])));
   }

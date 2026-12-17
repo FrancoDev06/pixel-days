@@ -26,6 +26,23 @@ function setPack(pack) {
     g.starts = new Set();
     for (let i = 0, pos = 0, words = g.n.split(" "); i < words.length; pos += words[i++].length) g.starts.add(pos);
   }
+  // Famille : un même jeu sur une même console, toutes éditions confondues (JAP, US, PAL ; Mega Drive et Genesis aussi).
+  // Console : la famille de consoles, sous son nom européen (« Mega Drive », pas « Genesis (USA) »)
+  S.families = new Map();
+  S.consoles = new Map();
+  for (const p of pack?.platforms || []) {
+    const key = p.moby || String(p.id), c = S.consoles.get(key) || { key, name: null, ids: [], done: 0 };
+    c.ids.push(p.id);
+    const reg = platRegion(p.id), base = p.name.replace(/\s*\((JAP|USA|PAL)\)$/, "");
+    if (!c.name || reg === "EU" || (reg === null && !c.eu)) { c.name = base; c.eu = reg === "EU"; }
+    S.consoles.set(key, c);
+  }
+  for (const g of S.games) {
+    g.c = S.platforms.get(g.p)?.moby || String(g.p);
+    g.f = `${g.c}|${g.g}`;
+    if (!S.families.has(g.f)) S.families.set(g.f, []);
+    S.families.get(g.f).push(g);
+  }
   // Offres déjà importées sur le PC lors d'un salon précédent
   for (const o of pack?.offers || []) {
     if (!S.offers.some((x) => x.p === o.p && x.g === o.g && x.at === o.at)) S.offers.push({ ...o, fromPack: true });
@@ -48,6 +65,18 @@ function wishOf(g) {
   return { ...(g.w || {}), ...(e || {}) };
 }
 const platName = (p) => S.platforms.get(p)?.name || String(p);
+// Édition d'une console régionale, d'après son nom (« Mega Drive (JAP) ») ; null pour une console d'une seule région
+function platRegion(p) {
+  const m = / \((JAP|USA|PAL)\)$/.exec(S.platforms.get(p)?.name || "");
+  return m ? { JAP: "JP", USA: "US", PAL: "EU" }[m[1]] : null;
+}
+const edRegion = (g) => platRegion(g.p) || g.r?.[0] || null;
+const consoleName = (g) => S.consoles.get(g.c)?.name || platName(g.p);
+// Les autres éditions de ce jeu sur cette console, et celles que j'ai déjà
+const familyOf = (g) => S.families.get(g.f) || [g];
+const ownedIn = (list) => list.map((x) => [x, wishOf(x)]).filter(([, w]) => w?.bought);
+// État d'un exemplaire possédé : complet, en boîte sans notice, loose
+const ownCond = (w) => (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? "Sans notice" : "Complet") : "Loose";
 const prioOf = (w) => +(w?.priority || 2);
 const wantRegion = (g, w) => w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
 const wantCond = (w) => w?.condition || "loose";

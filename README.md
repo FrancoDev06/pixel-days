@@ -17,10 +17,11 @@ L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un 
 
 | | |
 |---|---|
-| **Liste** | Ma liste à acheter, triée par priorité (indispensable, envie, bonus). Une puce par console. Filtres : affaires, édition, état, priorité, achetés. Affichage en liste ou en grille de jaquettes. |
+| **Liste** | Ma liste à acheter **en sections** : Indispensables, Envies, Bonus (liseré de couleur, compteur). Un jeu tient sur **une ligne, toutes éditions** (JAP / US / EU en pastilles). Une puce par console (Mega Drive et Genesis ensemble). Filtres : affaires, édition, état, priorité, achetés. Affichage en liste ou en grille de jaquettes. |
+| **Déjà à toi** | Un jeu dont je possède une édition s'affiche en vert (« ✓ Déjà à toi · EU complet »), dans la liste, la recherche, le scanner et la fiche : jamais de doublon acheté par erreur. |
 | **Chercher** | La barre en bas, utilisable à une main. Tolère les fautes (« castelvania »), les initiales (« ff7 ») et les mots collés (« streetfighter »). Cherche aussi dans tout le catalogue. |
 | **Scanner** | Code-barres lu par l'appareil photo. Au premier scan, je choisis le jeu et l'appli s'en souvient. |
-| **Fiche jeu** | Prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **mode vendeur** (cote en grand, sans mon prix max). |
+| **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **mode vendeur** (cote en grand, sans mon prix max). |
 | **Achats** | Dépensé, reste du budget, économies par rapport à la cote, offres repérées. |
 | **Réglages** | Import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. |
 

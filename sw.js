@@ -1,6 +1,6 @@
 "use strict";
 // Hors ligne : l'appli est mise en cache à l'installation ; changer VERSION pour publier une mise à jour.
-const VERSION = "pixel-days-v1";
+const VERSION = "pixel-days-v2";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
   "js/core.js", "js/db.js", "js/zip.js", "js/data.js", "js/covers.js", "js/list.js", "js/sheet.js",
