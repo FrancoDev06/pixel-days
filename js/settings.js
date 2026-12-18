@@ -47,7 +47,7 @@ $("#pack-file").addEventListener("change", async (e) => {
 $("#wifi-sync").addEventListener("click", async (e) => {
   const btn = e.currentTarget, box = $("#wifi-progress");
   const addr = $("#wifi-addr").value.trim(), key = $("#wifi-key").value.trim().toUpperCase();
-  await saveSettings({ wifi_addr: addr, wifi_key: key });
+  saveSettings({ wifi_addr: addr, wifi_key: key });   // sans attendre : la demande « réseau local » de Chrome suit l'appui
   btn.disabled = true;
   box.hidden = false;
   $("#wifi-bar").style.width = "0%";

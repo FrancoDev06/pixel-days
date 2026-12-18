@@ -212,7 +212,12 @@ async function wifiFetch(base, key, path, init = {}) {
     res = await fetch(base + path, { ...init, targetAddressSpace: "local", cache: "no-store",
       headers: { ...(init.headers || {}), "X-Pixel-Days-Key": String(key || "").trim().toUpperCase() } });
   } catch (e) {
-    throw new Error("PC injoignable : même Wi-Fi ? MobyVault ouvert avec la synchro activée ? accès au réseau local autorisé ?");
+    let state = "";
+    for (const name of ["local-network-access", "local-network"]) {
+      try { state = (await navigator.permissions.query({ name })).state; break; } catch (err) {}
+    }
+    if (state === "denied") throw new Error("Chrome bloque l'accès au réseau local pour l'appli : ouvre le site dans Chrome, cadenas → Autorisations → Réseau local → Autoriser, puis réessaie");
+    throw new Error(`PC injoignable (${e.message}${state ? `, réseau local : ${state}` : ""}) : même box ? MobyVault ouvert avec la synchro activée ?`);
   }
   if (!res.ok) {
     let msg = `erreur ${res.status}`;
