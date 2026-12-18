@@ -27,10 +27,11 @@ function toast(msg, opts = {}) {
   t.className = "toast" + (opts.error ? " error" : "");
   const undo = $("#toast-undo");
   undo.hidden = !opts.undo;
+  undo.textContent = opts.label || "Annuler";
   undo.onclick = () => { t.hidden = true; opts.undo(); };
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), opts.undo ? 6000 : 3500);
+  toastTimer = setTimeout(() => (t.hidden = true), opts.duration || (opts.undo ? 6000 : 3500));
 }
 
 // Confirmation sans boîte de dialogue : un second appui dans les 3 s confirme

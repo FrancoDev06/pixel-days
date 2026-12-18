@@ -34,7 +34,12 @@ function refreshAll() {
 }
 
 (async function boot() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type === "updated") toast("Nouvelle version de l'appli", { undo: () => location.reload(), label: "Recharger", duration: 15000 });
+    });
+  }
   // Achats et offres notés au salon : à protéger de l'effacement automatique d'Android dès le démarrage
   try { await navigator.storage?.persist?.(); } catch (e) {}
   await loadAll();

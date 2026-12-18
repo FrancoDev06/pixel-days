@@ -33,6 +33,19 @@ self.addEventListener("activate", (e) => {
     .then(() => self.clients.claim()));
 });
 
+// Fichier de l'appli changé sur le serveur : la page propose de recharger (sinon il faut la rouvrir deux fois)
+const changed = (a, b) => {
+  const tag = (r) => r.headers.get("etag") || r.headers.get("last-modified");
+  return tag(a) && tag(b) && tag(a) !== tag(b);
+};
+let announced = 0;
+function announce() {
+  if (Date.now() - announced < 5000) return;
+  announced = Date.now();
+  setTimeout(() => self.clients.matchAll({ type: "window" })
+    .then((list) => list.forEach((c) => c.postMessage({ type: "updated" }))), 1500);
+}
+
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
@@ -44,8 +57,11 @@ self.addEventListener("fetch", (e) => {
     const hit = await cache.match(key, { ignoreSearch: true });
     // Polices : elles ne changent pas, le cache suffit. Fichiers de l'appli : rafraîchis en arrière-plan.
     // (une requête « navigate » ne peut pas être recopiée avec des options : on refait la demande par son adresse)
-    const fresh = hit && fonts ? null : fetch(e.request.mode === "navigate" ? url.href : e.request, { cache: "no-cache" }).then((res) => {
-      if (res.ok) cache.put(key, res.clone());
+    const fresh = hit && fonts ? null : fetch(e.request.mode === "navigate" ? url.href : e.request, { cache: "no-cache" }).then(async (res) => {
+      if (res.ok) {
+        await cache.put(key, res.clone());
+        if (hit && !fonts && changed(hit, res)) announce();
+      }
       return res;
     });
     if (hit) {
