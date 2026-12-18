@@ -226,7 +226,17 @@ function renderPlan() {
   if (!S.pack || L.q || L.scope !== "list") { el.hidden = true; return; }
   const left = remaining(L.plat ? (g) => g.c === L.plat : null);
   const total = left[1].n + left[2].n + left[3].n;
-  if (!total) { el.hidden = true; return; }
+  let todo = 0;
+  for (const [, fam] of S.families) if ((!L.plat || fam[0].c === L.plat) && unsorted(fam)) todo++;
+  const tri = `<button class="plan-tri" data-tri-open=""><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+    <span><b>Trier un par un</b><small>${todo ? `${fmt(todo)} jeu${todo > 1 ? "x" : ""} sans priorité` : "revoir ma liste, ajouter des jeux"}</small></span><i>›</i></button>`;
+  if (!total) {
+    el.innerHTML = `<p class="plan-line">${L.plat ? "Rien à trouver sur cette console." : "Ta liste est vide."}</p>
+      <button class="plan-tri" data-tri-open="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span><b>Ajouter des jeux un par un</b><small>les mieux notés d'abord</small></span><i>›</i></button>`;
+    el.hidden = false;
+    return;
+  }
   const budget = S.settings.budget, spent = purchases().reduce((a, x) => a + (x.e.price_paid || 0), 0);
   const cell = (p, name) => {
     const o = left[p];
@@ -250,7 +260,7 @@ function renderPlan() {
         : `<span class="near">manque ${euro(Math.round(need - rest))} pour les ${names[lvl]}</span>`);
   }
   el.innerHTML = `<div class="plan-ps">${cell(1, "Indisp.")}${cell(2, "Envies")}${cell(3, "Bonus")}</div>
-    <p class="plan-line">${line}</p>`;
+    <p class="plan-line">${line}</p>${tri}`;
   el.hidden = false;
 }
 $("#plan").addEventListener("click", (e) => {

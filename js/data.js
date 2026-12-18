@@ -20,6 +20,7 @@ function setPack(pack) {
   S.platforms = new Map((pack?.platforms || []).map((p) => [p.id, p]));
   for (const g of S.games) {
     g.k = keyOf(g.p, g.g);
+    if (typeof g.s === "number") g.skip = g.s;   // « s » du pack : écarté sur le PC (« Pas pour l'instant ») ; g.s devient l'ordre A–Z
     g.n = norm(g.t);
     g.nc = g.n.replace(/ /g, "");
     g.s = sortKey(g.t);
@@ -112,21 +113,27 @@ function priceClass(price, g, w = wishOf(g)) {
 /* ------------------------------------------------------------------ modifications */
 // Je veux (de nouveau) ce jeu : retiré sur le téléphone, il revient tel que dans le pack ; sinon il est ajouté au salon
 function wantAgain(g) {
-  if (g.w) return { removed: null };
-  return { added: true, removed: null, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) };
+  if (g.w) return { removed: null, skipped: null };
+  return { added: true, removed: null, skipped: null, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) };
 }
 
-let lastUndo = null;
-async function editGame(g, changes, label) {
+// Enregistre une modification ; renvoie l'état d'avant, pour annuler avec restoreEdit
+async function putEdit(g, changes) {
   const before = S.edits.has(g.k) ? { ...S.edits.get(g.k) } : null;
   const next = { ...(before || {}), ...changes, p: g.p, g: g.g, title: g.t, changed_at: Date.now() / 1000 };
   S.edits.set(g.k, next);
   await DB.put("edits", next, g.k);
-  lastUndo = async () => {
-    if (before) { S.edits.set(g.k, before); await DB.put("edits", before, g.k); }
-    else { S.edits.delete(g.k); await DB.del("edits", g.k); }
-    refreshAll();
-  };
+  return before;
+}
+async function restoreEdit(g, before) {
+  if (before) { S.edits.set(g.k, before); await DB.put("edits", before, g.k); }
+  else { S.edits.delete(g.k); await DB.del("edits", g.k); }
+}
+
+let lastUndo = null;
+async function editGame(g, changes, label) {
+  const before = await putEdit(g, changes);
+  lastUndo = async () => { await restoreEdit(g, before); refreshAll(); };
   if (label) toast(label, { undo: lastUndo });
   refreshAll();
 }
@@ -311,7 +318,8 @@ async function wifiSync(addr, key, withCovers, progress) {
 /* ------------------------------------------------------------------ export des achats */
 function exportPayload() {
   const items = [...S.edits.values()].map((e) => {
-    if (e.removed) return { p: e.p, g: e.g, title: e.title, removed: 1 };   // « je n'en veux plus »
+    // « Je n'en veux plus » ; écarté : aussi « Pas pour l'instant » sur le PC
+    if (e.removed || e.skipped) return { p: e.p, g: e.g, title: e.title, removed: 1, ...(e.skipped ? { skipped: 1 } : {}) };
     const { changed_at, added, removed, ...rest } = e;
     const g = S.byKey.get(keyOf(e.p, e.g));
     if (added && !g?.w) Object.assign(rest, { tag: rest.tag || EVENT, condition: rest.condition || "loose",

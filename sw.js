@@ -5,7 +5,7 @@ const VERSION = "pixel-days-v3";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
   "js/core.js", "js/db.js", "js/zip.js", "js/data.js", "js/covers.js", "js/list.js", "js/sheet.js",
-  "js/scan.js", "js/bought.js", "js/recap.js", "js/settings.js", "js/main.js",
+  "js/scan.js", "js/bought.js", "js/recap.js", "js/tri.js", "js/settings.js", "js/main.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 

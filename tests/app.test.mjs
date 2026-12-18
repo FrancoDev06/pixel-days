@@ -184,3 +184,38 @@ test("il me reste à trouver : un exemplaire par jeu, au prix max sinon à la co
   assert.equal(run("remaining")()[2].n, 0);
   assert.equal(run("remaining")((g) => g.p === 9)[1].n, 0);
 });
+
+test("trier un par un : sans priorité, tout revoir, ajouter, les mieux notés d'abord", () => {
+  const run = withPack(), S = run("S");
+  // Pas de page : juste de quoi charger tri.js
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  const TR = run("TR"), queue = () => [...run("triQueue()")];
+  const snes = S.byKey.get("100153/7").f, saturn = S.byKey.get("9/3").f, ff7 = S.byKey.get("100151/12").f;
+  TR.mode = "new";
+  assert.deepEqual(queue(), [saturn]);           // Mega Man X a déjà une priorité
+  TR.mode = "all";
+  assert.deepEqual(queue(), [snes, saturn]);     // A–Z sans note
+  S.byKey.get("9/3").sc = 8.4;
+  assert.deepEqual(queue(), [saturn, snes]);     // mieux noté d'abord
+  S.settings.tri_seen = [saturn];
+  assert.deepEqual(queue(), [snes]);             // déjà revu : la reprise continue après
+  TR.mode = "add";
+  assert.deepEqual(queue(), [ff7]);
+  assert.equal(run("triLead")(S.families.get(ff7)).t, "Final Fantasy VII");
+  S.edits.set("100151/12", { p: 100151, g: 12, skipped: 1 });
+  assert.deepEqual(queue(), []);                 // écarté sur le téléphone : n'est plus proposé…
+  TR.skipped = true;
+  assert.deepEqual(queue(), [ff7]);              // … sauf si je demande à revoir les écartés
+  TR.skipped = false;
+  S.edits.delete("100151/12");
+  S.byKey.get("100151/12").skip = 1;
+  assert.deepEqual(queue(), []);                 // écarté sur le PC (« Pas pour l'instant »)
+  S.edits.set("100151/12", { p: 100151, g: 12, skipped: 1 });
+  assert.equal(run("exportPayload")().items.find((i) => i.g === 12).skipped, 1);   // le PC l'écarte aussi
+  TR.mode = "all"; TR.c = "SEGA Saturn"; S.settings.tri_seen = [];
+  assert.deepEqual(queue(), [saturn]);           // une seule console
+  // Édition voulue montrée en premier : Mega Man X (indispensable) plutôt que Rockman X
+  assert.equal(run("triLead")(S.families.get(snes)).t, "Mega Man X");
+});
