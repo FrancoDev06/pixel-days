@@ -33,10 +33,18 @@ function renderBought() {
   const srcs = [...new Set(withRef.map((x) => x.ref.src.replace(" (annonces)", "")))].join(", ");
   $("#t-saved-sub").textContent = withRef.length ? `sur ${withRef.length} jeu${withRef.length > 1 ? "x" : ""} · cote ${srcs}` : "cote eBay, sinon PriceCharting";
 
-  $("#bought-list").innerHTML = list.length ? list.map(({ g, e, saved }) => `<button class="g-row bought" data-k="${g.k}">
+  const shelf = S.settings.boughtView === "shelf" && list.length > 0;
+  $$("#bought-view button").forEach((b) => b.classList.toggle("active", b.dataset.v === (shelf ? "shelf" : "list")));
+  $("#bought-view").hidden = !list.length;
+  $("#recap-open").hidden = !list.length;
+  $("#bought-list").className = shelf ? "shelf" : "games";
+  // Étagère : les jaquettes debout sur des planches, prix payé sur une étiquette
+  if (shelf) $("#bought-list").innerHTML = list.map(({ g, e, saved }) => `<button class="sh-item" data-k="${g.k}" title="${esc(g.t)}">
+      ${coverHtml(g)}<span class="price-tag ${saved != null && saved >= 0 ? "good" : ""}">${euro(e.price_paid)}</span></button>`).join("");
+  else $("#bought-list").innerHTML = list.length ? list.map(({ g, e, saved }) => `<button class="g-row bought" data-k="${g.k}">
       ${coverHtml(g)}
       <span class="g-main"><span class="g-title">${esc(g.t)}</span>
-        <span class="g-meta"><span>${esc(platName(g.p))}</span>${regionBadge(e.bought_region)}<span>${COND[e.bought_condition] || ""}</span>${e.stand ? `<span>stand ${esc(e.stand)}</span>` : ""}</span></span>
+        <span class="g-meta"><span>${esc(platName(g.p))}</span>${regionBadge(e.bought_region)}<span>${e.bought_condition ? ownCond(e) : ""}</span>${e.stand ? `<span>stand ${esc(e.stand)}</span>` : ""}</span></span>
       <span class="g-prices"><span class="ref">${euro(e.price_paid)}</span>${saved != null ? `<span class="${saved >= 0 ? "good" : "bad"}">${saved >= 0 ? "−" : "+"}${euro(Math.abs(saved))}</span>` : ""}</span>
     </button>`).join("") : `<div class="empty show"><p>Pas encore d'achat. Bonne chasse !</p></div>`;
   watchCovers($("#bought-list"));
@@ -65,3 +73,9 @@ for (const id of ["#bought-list", "#offers-list"]) {
   });
 }
 $("#budget").addEventListener("click", () => show("bought"));
+$("#bought-view").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-v]");
+  if (!b) return;
+  await saveSettings({ boughtView: b.dataset.v });
+  renderBought();
+});

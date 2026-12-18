@@ -24,12 +24,12 @@ L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un 
 
 | | |
 |---|---|
-| **Liste** | Ma liste à acheter **en sections** : Indispensables, Envies, Bonus (liseré de couleur, compteur). Un jeu tient sur **une ligne, toutes éditions** (JAP / US / EU en pastilles). En haut, une seule ligne : **Console** (grille de toutes les consoles, avec le nombre de jeux qu'il reste à trouver ; Mega Drive et Genesis ensemble), **Rangé par** (priorité, console ou A–Z, une section par groupe), **Filtres** (ma liste ou tout le catalogue, affaires, édition, état, priorité, achetés). **Barre A–Z** sur le bord droit : glisser le pouce saute à la lettre dans la section affichée. Affichage en liste ou en grille de jaquettes. |
-| **Déjà à toi** | Un jeu dont je possède une édition s'affiche en vert (« ✓ Déjà à toi · EU complet »), dans la liste, la recherche, le scanner et la fiche : jamais de doublon acheté par erreur. |
+| **Liste** | Tout en haut, **ce qu'il me reste à trouver** : indispensables, envies, bonus, avec leur total estimé (mon prix max, sinon la cote), comparé au budget restant (« manque 158 € pour les indispensables ») ; toucher une priorité filtre la liste. Puis ma liste à acheter **en sections** : Indispensables, Envies, Bonus (liseré de couleur, compteur). Un jeu tient sur **une ligne, toutes éditions** (JAP / US / EU en pastilles). En haut, une seule ligne : **Console** (grille de toutes les consoles, avec le nombre de jeux qu'il reste à trouver ; Mega Drive et Genesis ensemble), **Rangé par** (priorité, console ou A–Z, une section par groupe), **Filtres** (ma liste ou tout le catalogue, affaires, édition, état, priorité, achetés). **Barre A–Z** sur le bord droit : glisser le pouce saute à la lettre dans la section affichée. Trois vues (bouton à droite) : **liste**, **grille** (jaquette et titre) et **mur de jaquettes** (4 par ligne) ; sur la jaquette, la priorité, ✓ si je l'ai déjà, et la meilleure offre vue ou mon prix max. |
+| **Déjà à toi** | Un jeu dont je possède une édition le dit clairement, dans la liste, la recherche, le scanner et la fiche : « ✓ Dans ta collection · EU complet » (en vert) ou « ✓ Acheté au salon · 22 € · stand B12 » (en cyan). Jamais de doublon acheté par erreur. |
 | **Chercher** | La barre en bas, utilisable à une main. Tolère les fautes (« castelvania »), les initiales (« ff7 ») et les mots collés (« streetfighter »). Cherche aussi dans tout le catalogue. |
-| **Scanner** | Code-barres lu par l'appareil photo. Au premier scan, je choisis le jeu et l'appli s'en souvient. |
-| **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **Je n'en veux plus**, **mode vendeur** (cote en grand, sans mon prix max). Sur une console d'une seule région (SNES PAL, Super Famicom…), l'édition est celle de la console : pas de choix JAP / US / EU. |
-| **Achats** | Dépensé, reste du budget, économies par rapport à la cote, offres repérées. |
+| **Scanner** | Code-barres lu par l'appareil photo. Un bandeau sur l'image répond tout de suite (**Recherché !**, **Déjà dans ta collection**, **Pas recherché**, **Code inconnu**) et le téléphone vibre différemment (deux longues : recherché). **Un par un** : la fiche s'ouvre. **En rafale** : les boîtes d'un stand s'empilent sous la caméra avec leur couleur, sans rien ouvrir ; je touche ensuite celles qui m'intéressent. Au premier scan d'un code inconnu, je choisis le jeu et l'appli s'en souvient. |
+| **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, **Jeu / Boîte / Notice** cochés, édition réelle, stand, note), **Je n'en veux plus**, **mode vendeur** (cote en grand, sans mon prix max). Sur une console d'une seule région (SNES PAL, Super Famicom…), l'édition est celle de la console : pas de choix JAP / US / EU. |
+| **Achats** | Dépensé, reste du budget, économies par rapport à la cote, offres repérées. Mes achats en liste ou **en étagère** (jaquettes sur des planches). **Bilan du salon** : une image (nombre de jeux, dépensé, économisé, jaquettes, meilleure affaire, consoles) à garder ou partager. |
 | **Réglages** | Synchro Wi-Fi avec le PC, import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. Une pastille jaune sur l'onglet compte les changements pas encore exportés. |
 
 Chaque action peut être annulée (bouton « Annuler » du message en bas). Les suppressions se confirment par un second appui.
@@ -51,10 +51,11 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | `js/zip.js` | Lecture du pack par morceaux (`File.slice`), ZIP64, deflate via `DecompressionStream`. |
 | `js/data.js` | Fusion pack + modifications, prix de référence, offres, import du pack, export des achats, synchro Wi-Fi (`fetch` avec `targetAddressSpace: "local"` : Chrome autorise la page https à joindre le PC en http sur le réseau local, après accord). |
 | `js/covers.js` | Jaquettes chargées à l'affichage. |
-| `js/list.js` | Liste, filtres, recherche tolérante. |
+| `js/list.js` | Liste, ce qu'il reste à trouver, filtres, vues, barre A–Z, recherche tolérante. |
 | `js/sheet.js` | Fiche jeu, achat, mode vendeur. |
-| `js/scan.js` | Scanner (`BarcodeDetector`) et association des codes. |
-| `js/bought.js` | Achats, budget, économies. |
+| `js/scan.js` | Scanner (`BarcodeDetector`), un par un ou en rafale, association des codes. |
+| `js/bought.js` | Achats (liste ou étagère), budget, économies. |
+| `js/recap.js` | Bilan du salon dessiné dans un `canvas`, partagé par `navigator.share`. |
 | `js/settings.js` | Réglages, écran allumé (`Wake Lock`), export. |
 
 Les modifications faites sur le téléphone sont gardées à part du pack (store `edits`). Réimporter un pack ne les efface donc pas. Elles sont effacées seulement par **Réglages → Effacer mes modifications**, une fois importées sur le PC.

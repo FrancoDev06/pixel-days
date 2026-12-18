@@ -1,11 +1,15 @@
 "use strict";
 // Scanner : code-barres lu par l'appareil photo (BarcodeDetector de Chrome Android, hors ligne).
-// Code connu : la fiche du jeu s'ouvre. Code inconnu : je choisis le jeu, l'appli s'en souvient (et le PC aussi après l'export).
+// Un par un : le code connu ouvre la fiche du jeu. En rafale : les boîtes d'un stand s'empilent sous la caméra,
+// chacune avec sa couleur (recherché, déjà à moi, pas recherché), sans rien ouvrir ; je touche ensuite celles qui m'intéressent.
+// Code inconnu : je choisis le jeu, l'appli s'en souvient (et le PC aussi après l'export).
 
-const SC = { stream: null, detector: null, timer: null, last: null };
+const SC = { stream: null, detector: null, timer: null, last: null, lastAt: 0, batch: [], flashTimer: null };
+const burst = () => S.settings.scanMode === "burst";
 
 async function startScan() {
   const msg = $("#scan-msg");
+  renderScanMode();
   if (!("BarcodeDetector" in window)) {
     msg.textContent = "Ce navigateur ne sait pas lire les codes-barres : tape le code à la main.";
     return;
@@ -16,7 +20,7 @@ async function startScan() {
     const v = $("#scan-video");
     v.srcObject = SC.stream;
     await v.play();
-    msg.textContent = "Vise le code-barres de la boîte.";
+    scanHint();
     loop();
   } catch (e) {
     msg.textContent = `Appareil photo indisponible (${e.message}). Tape le code à la main.`;
@@ -27,6 +31,9 @@ function stopScan() {
   SC.stream?.getTracks().forEach((t) => t.stop());
   SC.stream = null;
 }
+const scanHint = () => ($("#scan-msg").textContent = burst()
+  ? "Passe les boîtes une à une devant la caméra : elles s'ajoutent en dessous."
+  : "Vise le code-barres de la boîte.");
 // Fiche ou mode vendeur ouvert par-dessus : la caméra reste prête mais ne lit plus (pas de fiche sur la fiche, batterie)
 const scanPaused = () => !$("#sheet").hidden || !$("#seller").hidden;
 async function loop() {
@@ -34,23 +41,38 @@ async function loop() {
   if (scanPaused()) { SC.timer = setTimeout(loop, 400); return; }
   try {
     const codes = await SC.detector.detect($("#scan-video"));
-    if (codes.length && codes[0].rawValue !== SC.last) {
-      SC.last = codes[0].rawValue;
-      if (navigator.vibrate) navigator.vibrate(60);
-      onCode(SC.last);
+    // Le même code n'est relu qu'après 4 s sans lui (la boîte reste souvent devant la caméra)
+    const code = codes[0]?.rawValue;
+    if (code && (code !== SC.last || Date.now() - SC.lastAt > 4000)) {
+      const again = code === SC.last;
+      SC.last = code;
+      if (!again || !burst()) onCode(code);
     }
+    if (code) SC.lastAt = Date.now();
   } catch (e) {}
   SC.timer = setTimeout(loop, 250);
 }
 
+const gameOfCode = (code) => { const pg = S.codes.get(code); return pg ? S.byKey.get(keyOf(pg[0], pg[1])) || null : null; };
+// Vibrations différentes pour savoir sans regarder : recherché = deux longues, déjà à moi = une longue, sinon courte
+const BUZZ = { want: [90, 70, 90], today: [220], own: [220], no: [35], unknown: [30, 50, 30, 50, 30] };
+const ST_TEXT = { want: "Recherché !", today: "Déjà acheté au salon", own: "Déjà dans ta collection", no: "Pas recherché", unknown: "Code inconnu" };
+
 function onCode(code) {
   code = String(code).trim();
   if (!code) return;
-  const pg = S.codes.get(code);
-  const g = pg && S.byKey.get(keyOf(pg[0], pg[1]));
+  const g = gameOfCode(code), st = g ? statusOf(g) : { k: "unknown" };
+  if (navigator.vibrate) navigator.vibrate(BUZZ[st.k]);
+  flash(st, g);
+  if (burst()) {
+    SC.batch = [{ code, at: Date.now() }, ...SC.batch.filter((x) => x.code !== code)];
+    $("#scan-result").innerHTML = "";
+    renderBatch();
+    return;
+  }
   const res = $("#scan-result");
   if (g) {
-    res.innerHTML = `<p class="muted">Code ${esc(code)} :</p>${rowHtml(g)}`;
+    res.innerHTML = `<p class="muted">Code ${esc(code)} :</p>${statusPill(st)}${rowHtml(g)}`;
     watchCovers(res);
     openSheet(g);
     return;
@@ -58,8 +80,64 @@ function onCode(code) {
   S.lastCode = code;
   res.innerHTML = `<div class="card"><p>Code <b>${esc(code)}</b> inconnu.</p>
     <p class="muted small">Cherche le jeu : l'appli associera ce code au jeu que tu touches.</p>
-    <button class="btn primary block" data-act="assoc-start">⌕ Choisir le jeu</button></div>`;
+    <button class="btn primary block" data-act="assoc-start" data-code="${esc(code)}">⌕ Choisir le jeu</button></div>`;
 }
+
+// Bandeau sur l'image de la caméra : la réponse en grand, lisible d'un coup d'œil
+function flash(st, g) {
+  const el = $("#scan-flash");
+  el.className = "scan-flash st-" + st.k;
+  el.innerHTML = `<b>${ST_TEXT[st.k]}</b>${g ? `<span>${esc(g.t)}</span>` : ""}`;
+  el.hidden = false;
+  clearTimeout(SC.flashTimer);
+  SC.flashTimer = setTimeout(() => (el.hidden = true), 1800);
+}
+
+function statusPill(st) {
+  const extra = st.k === "own" && st.wanted ? ` · ${REGION[wantRegion(st.wanted, wishOf(st.wanted))] || ""} recherché` : "";
+  return `<span class="st-pill st-${st.k} ${st.prio ? "p" + st.prio : ""}">${st.k === "want" ? "♥ " : st.k === "no" ? "" : "✓ "}${esc(st.label || ST_TEXT[st.k])}${extra}</span>`;
+}
+
+function renderBatch() {
+  const box = $("#scan-batch");
+  box.hidden = !burst() || !SC.batch.length;
+  if (box.hidden) return;
+  const n = { want: 0, own: 0, no: 0, unknown: 0 };
+  const html = SC.batch.map(({ code }) => {
+    const g = gameOfCode(code);
+    if (!g) {
+      n.unknown++;
+      return `<div class="b-item st-unknown"><span class="g-main"><span class="b-code">▮▯ ${esc(code)}</span><span class="muted small">Code inconnu : à quel jeu est-il ?</span></span>
+        <button class="btn" data-act="assoc-start" data-code="${esc(code)}">Choisir le jeu</button></div>`;
+    }
+    const st = statusOf(g), w = wishOf(st.wanted || g), best = offersOf(g)[0], ref = refPrice(g, w);
+    n[st.k === "today" ? "own" : st.k]++;
+    const price = st.k === "want" ? (w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ref ? `<span class="ref">${euro(ref.v)}</span>` : "")
+      : best ? `<span class="ref">${euro(best.price)}</span>` : "";
+    return `<button class="b-item st-${st.k}" data-k="${(st.wanted || g).k}">${coverHtml(g)}
+      <span class="g-main"><span class="g-title">${esc(g.t)}</span><span class="g-meta"><span class="con">${esc(consoleName(g))}</span></span>${statusPill(st)}</span>
+      <span class="g-prices">${price}</span></button>`;
+  }).join("");
+  $("#batch-list").innerHTML = html;
+  $("#batch-sum").innerHTML = [n.want && `<b class="good">${n.want} recherché${n.want > 1 ? "s" : ""}</b>`,
+    n.own && `${n.own} déjà à toi`, n.no && `${n.no} pas recherché${n.no > 1 ? "s" : ""}`, n.unknown && `${n.unknown} inconnu${n.unknown > 1 ? "s" : ""}`]
+    .filter(Boolean).join(" · ");
+  watchCovers($("#batch-list"));
+}
+
+function renderScanMode() {
+  $$("#scan-mode button").forEach((b) => b.classList.toggle("active", b.dataset.v === (burst() ? "burst" : "one")));
+  renderBatch();
+}
+$("#scan-mode").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-v]");
+  if (!b) return;
+  await saveSettings({ scanMode: b.dataset.v });
+  $("#scan-result").innerHTML = "";
+  renderScanMode();
+  if (SC.stream) scanHint();
+});
+$("#batch-clear").addEventListener("click", () => { SC.batch = []; SC.last = null; renderBatch(); });
 
 // Mode association : le prochain jeu touché dans la liste reçoit le code
 function startAssoc(code) {
@@ -79,11 +157,14 @@ async function associate(g) {
   openSheet(g);
 }
 
-$("#scan-result").addEventListener("click", (e) => {
-  if (e.target.closest("[data-act='assoc-start']")) return startAssoc(S.lastCode);
-  const b = e.target.closest("[data-k]");
-  if (b) openSheet(S.byKey.get(b.dataset.k));
-});
-$("#scan-go").addEventListener("click", () => { SC.last = $("#scan-manual").value.trim(); onCode(SC.last); });
+for (const id of ["#scan-result", "#batch-list"]) {
+  $(id).addEventListener("click", (e) => {
+    const a = e.target.closest("[data-act='assoc-start']");
+    if (a) return startAssoc(a.dataset.code);
+    const b = e.target.closest("[data-k]");
+    if (b) openSheet(S.byKey.get(b.dataset.k));
+  });
+}
+$("#scan-go").addEventListener("click", () => { SC.last = $("#scan-manual").value.trim(); onCode(SC.last); $("#scan-manual").value = ""; });
 $("#scan-manual").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#scan-go").click(); });
 $("#assoc-cancel").addEventListener("click", () => { S.assoc = null; $("#assoc").hidden = true; });

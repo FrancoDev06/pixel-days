@@ -174,6 +174,50 @@ function purchases() {
   }).sort((a, b) => b.e.bought_at - a.e.bought_at);
 }
 
+/* ------------------------------------------------------------------ « est-ce que je l'ai déjà ? » */
+// Acheté au salon : avec le téléphone, ou rapporté par le PC moins de 4 jours après l'achat
+function boughtHere(g) {
+  if (S.edits.get(g.k)?.bought) return true;
+  const w = wishOf(g);
+  return !!(w?.bought && w.bought_at && Date.now() / 1000 - w.bought_at < 4 * 86400);
+}
+// Statut d'un jeu, toutes éditions confondues : today (acheté au salon), own (déjà dans ma collection),
+// want (recherché), no (pas recherché). wanted : l'édition recherchée, owned : les éditions que j'ai
+function statusOf(g) {
+  const fam = familyOf(g);
+  const wanted = fam.filter((x) => { const w = wishOf(x); return w && !w.bought; })
+    .sort((a, b) => prioOf(wishOf(a)) - prioOf(wishOf(b)))[0] || null;
+  const here = fam.find((x) => wishOf(x)?.bought && boughtHere(x));
+  if (here) return { k: "today", label: "Acheté au salon", g: here, wanted };
+  const owned = ownedIn(fam);
+  if (owned.length) return { k: "own", label: "Déjà dans ta collection", owned, wanted };
+  if (wanted) return { k: "want", label: PRIO[prioOf(wishOf(wanted))], g: wanted, wanted, prio: prioOf(wishOf(wanted)) };
+  return { k: "no", label: "Pas recherché" };
+}
+
+/* ------------------------------------------------------------------ ce qu'il me reste à trouver */
+// Prix estimé d'un jeu à trouver : mon prix max, sinon la cote, sinon la meilleure offre vue
+function estimate(g, w = wishOf(g)) {
+  return w?.price_max ?? refPrice(g, w)?.v ?? offersOf(g)[0]?.price ?? null;
+}
+// Par priorité, un exemplaire par jeu (toutes éditions) : { 1: { n, sum, unknown }, 2: …, 3: … }
+function remaining(keep = null) {
+  const out = { 1: { n: 0, sum: 0, unknown: 0 }, 2: { n: 0, sum: 0, unknown: 0 }, 3: { n: 0, sum: 0, unknown: 0 } };
+  for (const items of S.families.values()) {
+    if (keep && !keep(items[0])) continue;
+    let best = null, bp = 9;
+    for (const g of items) {
+      const w = wishOf(g);
+      if (w && !w.bought && prioOf(w) < bp) { best = g; bp = prioOf(w); }
+    }
+    if (!best) continue;
+    const o = out[bp] || out[2], v = estimate(best);
+    o.n++;
+    if (v == null) o.unknown++; else o.sum += v;
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ import du pack */
 const PACK_VERSION = 1;   // format de data.json compris par cette appli (pixeldays/catalog.py de MobyVault)
 function checkPack(pack) {

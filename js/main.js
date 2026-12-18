@@ -30,6 +30,7 @@ function refreshAll() {
   }
   if (S.view === "bought") renderBought();
   if (S.view === "settings") renderSettings();
+  if (S.view === "scan") renderBatch();
   renderSheet();
 }
 

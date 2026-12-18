@@ -151,3 +151,36 @@ test("ordre alphabétique : X-Men reste à la lettre X, les chiffres sous #", ()
   assert.equal(run("letterOf")({ s: run("sortKey")("10,000 Bullets") }), "#");
   assert.equal(run("letterOf")({ s: run("sortKey")("Ōkami") }), "O");
 });
+
+test("je l'ai déjà ? acheté au salon, dans ma collection, recherché, pas recherché", () => {
+  const run = withPack(), S = run("S"), statusOf = run("statusOf");
+  const mmx = S.byKey.get("100153/7"), rockman = S.byKey.get("100151/-8"), ff7 = S.byKey.get("100151/12");
+  assert.equal(statusOf(ff7).k, "no");
+  assert.equal(statusOf(mmx).k, "want");
+  assert.equal(statusOf(rockman).prio, 1);                  // l'édition la plus voulue de la famille compte
+  // Édition JAP dans ma collection depuis longtemps : déjà à moi, l'édition PAL reste recherchée
+  S.byKey.get("100151/-8").w.bought = 1;
+  S.byKey.get("100151/-8").w.bought_at = 1e9;
+  let st = statusOf(mmx);
+  assert.equal(st.k, "own");
+  assert.equal(st.wanted, mmx);
+  // Achetée au salon avec le téléphone
+  S.edits.set(mmx.k, { p: 100153, g: 7, bought: 1, bought_at: Date.now() / 1000 });
+  st = statusOf(rockman);
+  assert.equal(st.k, "today");
+  assert.equal(st.g, mmx);
+});
+
+test("il me reste à trouver : un exemplaire par jeu, au prix max sinon à la cote", () => {
+  const run = withPack(), S = run("S");
+  S.byKey.get("100153/7").w.price_max = 40;
+  S.byKey.get("9/3").e = { JP: { complet: [55, 3, 0] } };
+  const left = run("remaining")();
+  assert.equal(left[1].n, 1);                 // Mega Man X et Rockman X : un seul jeu
+  assert.equal(left[1].sum, 40);
+  assert.equal(left[2].n, 1);                 // Panzer Dragoon, à la cote eBay du complet JAP
+  assert.equal(left[2].sum, 55);
+  S.edits.set("9/3", { p: 9, g: 3, bought: 1, bought_at: 1 });
+  assert.equal(run("remaining")()[2].n, 0);
+  assert.equal(run("remaining")((g) => g.p === 9)[1].n, 0);
+});

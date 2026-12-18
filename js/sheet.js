@@ -45,6 +45,7 @@ function renderSheet() {
   SH.shown = g.k;
   const w = wishOf(g), ref = refPrice(g, w), offers = offersOf(g);
   const best = offers[0];
+  initBuy(w);
   const fam = familyOf(g), owned = ownedIn(fam).filter(([x]) => x !== g);
   const edBtn = (x) => {
     const v = wishOf(x), r = edRegion(x) || wantRegion(x, v);
@@ -96,7 +97,7 @@ function renderSheet() {
       const bp = SH.buying ? w : {};
       html += `<div class="sh-sec form-box">
         <label class="field"><span>Prix payé</span><input class="big" id="buy-price" inputmode="decimal" placeholder="€" value="${bp.price_paid ?? (best ? best.price : "")}"></label>
-        ${segHtml("bought_condition", COND, bp.bought_condition || wantCond(w))}
+        <div class="cib-box">${cibHtml()}</div>
         ${platRegion(g.p) ? "" : segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
         <div class="two">
           <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? best?.stand ?? S.settings.lastStand ?? "")}"></label>
@@ -131,8 +132,24 @@ function renderSheet() {
   $("#sheet-body").innerHTML = html;
   for (const [id, v] of Object.entries(typed)) if (v != null && $("#" + id)) $("#" + id).value = v;
   watchCovers($("#sheet-body"));
-  // Les choix d'achat (état, édition) restent locaux jusqu'à « Valider l'achat »
-  SH.buy = { bought_condition: SH.buying ? w?.bought_condition : null, bought_region: SH.buying ? w?.bought_region : null };
+}
+
+// Ce que j'achète : le jeu, avec ou sans boîte, avec ou sans notice (complet = boîte + notice ; boîte seule = sans notice)
+function cibHtml() {
+  const { box, manual } = SH.buy;
+  return `<div class="cib" role="group" aria-label="Ce que j'achète">
+      <span class="on fixed">✓ Jeu</span>
+      <button class="${box ? "on" : ""}" data-cib="box" aria-pressed="${box}">${box ? "✓ " : ""}Boîte</button>
+      <button class="${manual ? "on" : ""}" data-cib="manual" aria-pressed="${manual}">${manual ? "✓ " : ""}Notice</button>
+    </div>
+    <p class="legend">${box && manual ? "Complet" : box ? "En boîte, sans notice" : manual ? "Loose avec sa notice (compté loose)" : "Loose : le jeu seul"}</p>`;
+}
+// Les choix d'achat (boîte, notice, édition) restent locaux jusqu'à « Valider l'achat » ; gardés quand la fiche est redessinée
+function initBuy(w) {
+  if (SH.buy?.k === SH.g.k) return;
+  const cond = SH.buying ? w?.bought_condition || wantCond(w) : wantCond(w);
+  const box = cond === "complet";
+  SH.buy = { k: SH.g.k, box, manual: box && !(SH.buying && w?.no_manual), bought_region: SH.buying ? w?.bought_region : null };
 }
 
 $("#sheet").addEventListener("click", async (e) => {
@@ -149,8 +166,14 @@ $("#sheet").addEventListener("click", async (e) => {
     await editGame(g, { [field]: v });
     return;
   }
+  const cib = e.target.closest("[data-cib]");
+  if (cib) {
+    SH.buy[cib.dataset.cib] = !SH.buy[cib.dataset.cib];
+    cib.closest(".cib-box").innerHTML = cibHtml();
+    return;
+  }
   const ed = e.target.closest("[data-ed]");
-  if (ed) { SH.g = S.byKey.get(ed.dataset.ed) || g; SH.buying = false; SH.open = null; renderSheet(); return; }
+  if (ed) { SH.g = S.byKey.get(ed.dataset.ed) || g; SH.buying = false; SH.open = null; SH.buy = null; renderSheet(); return; }
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   if (act === "open-buy" || act === "open-offer") {
@@ -189,10 +212,10 @@ $("#sheet").addEventListener("click", async (e) => {
     if ($("#buy-price").value.trim() && price == null) return toast("Prix payé illisible", { error: true });
     await buy(g, { price_paid: price, stand: $("#buy-stand").value.trim() || null, note: $("#buy-note").value.trim() || null });
   }
-  if (act === "edit-buy") { SH.buying = true; SH.open = "buy"; renderSheet(); }
+  if (act === "edit-buy") { SH.buying = true; SH.open = "buy"; SH.buy = null; renderSheet(); }
   if (act === "unbuy") {
     if (!confirmTap(e.target.closest("button"), "Appuie à nouveau pour annuler l'achat")) return;
-    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null }, "Achat annulé");
+    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null, no_manual: 0 }, "Achat annulé");
   }
 });
 
@@ -200,12 +223,14 @@ async function buy(g, values) {
   const w = wishOf(g);
   const changes = {
     bought: 1, bought_at: SH.buying && w?.bought_at ? w.bought_at : Date.now() / 1000,
-    bought_condition: SH.buy.bought_condition || wantCond(w), bought_region: SH.buy.bought_region || wantRegion(g, w), ...values,
+    bought_condition: SH.buy.box ? "complet" : "loose", no_manual: SH.buy.box && !SH.buy.manual ? 1 : 0,
+    bought_region: SH.buy.bought_region || wantRegion(g, w), ...values,
   };
   if (!w) Object.assign(changes, wantAgain(g));
   if (values.stand) await saveSettings({ lastStand: values.stand });
   SH.buying = false;
   SH.open = null;
+  SH.buy = null;
   await editGame(g, changes, `✓ ${g.t} acheté${changes.price_paid != null ? ` ${euro(changes.price_paid)}` : ""}`);
   if (navigator.vibrate) navigator.vibrate(40);
 }

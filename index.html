@@ -32,11 +32,12 @@
       <span>Code <b id="assoc-code"></b> : touche le jeu correspondant</span>
       <button class="icon-btn" id="assoc-cancel" aria-label="Annuler">✕</button>
     </div>
+    <div class="plan" id="plan" hidden></div>
     <div class="toolbar">
       <button class="tool main" id="f-plat"><small>Console</small><span id="f-plat-name">Toutes</span></button>
       <button class="tool" id="f-sort"><small>Rangé par</small><span id="f-sort-name">Priorité</span></button>
       <button class="tool" id="f-more" aria-expanded="false"><small>Filtres</small><span id="f-more-n">aucun</span></button>
-      <button class="icon-btn" id="f-view" title="Liste / grille">▦</button>
+      <button class="icon-btn" id="f-view" title="Liste, grille ou mur de jaquettes" aria-label="Changer de vue"></button>
     </div>
     <div class="filters more" id="f-more-panel" hidden>
       <div class="seg" id="f-scope">
@@ -65,9 +66,13 @@
 
   <!-- ============ SCANNER ============ -->
   <section class="view" id="view-scan">
+    <div class="seg full" id="scan-mode">
+      <button class="active" data-v="one">Un par un</button><button data-v="burst">En rafale</button>
+    </div>
     <div class="scan-box">
       <video id="scan-video" playsinline muted></video>
       <div class="scan-frame"></div>
+      <div class="scan-flash" id="scan-flash" hidden></div>
     </div>
     <p class="scan-msg" id="scan-msg">Vise le code-barres de la boîte.</p>
     <div class="field-row">
@@ -75,6 +80,10 @@
       <button class="btn" id="scan-go">OK</button>
     </div>
     <div class="scan-result" id="scan-result"></div>
+    <div class="batch" id="scan-batch" hidden>
+      <div class="batch-head"><span id="batch-sum"></span><button class="btn ghost" id="batch-clear">Vider</button></div>
+      <div class="games" id="batch-list"></div>
+    </div>
   </section>
 
   <!-- ============ ACHATS ============ -->
@@ -84,7 +93,8 @@
       <div class="tile"><span class="eyebrow">Dépensé</span><strong id="t-spent">0 €</strong><small id="t-left">&nbsp;</small></div>
       <div class="tile wide"><span class="eyebrow">Économies vs cote</span><strong id="t-saved">0 €</strong><small id="t-saved-sub">&nbsp;</small></div>
     </div>
-    <h2 class="sec">Mes achats</h2>
+    <button class="btn primary block recap-btn" id="recap-open" hidden>✦ Bilan du salon</button>
+    <h2 class="sec">Mes achats <span class="seg mini" id="bought-view"><button class="active" data-v="list">Liste</button><button data-v="shelf">Étagère</button></span></h2>
     <div class="games" id="bought-list"></div>
     <h2 class="sec">Offres repérées <small class="muted" id="offers-n"></small></h2>
     <div id="offers-list"></div>
@@ -164,6 +174,15 @@
 
 <!-- Mode vendeur -->
 <div class="seller" id="seller" hidden></div>
+<!-- Bilan du salon : image à garder ou partager -->
+<div class="recap" id="recap" hidden>
+  <div class="recap-img"><img id="recap-img" alt="Bilan du salon"></div>
+  <p class="muted small center" id="recap-msg"></p>
+  <div class="recap-actions">
+    <button class="btn primary" id="recap-share">⇪ Partager</button>
+    <button class="btn" id="recap-close">Fermer</button>
+  </div>
+</div>
 <div class="lightbox" id="lightbox" hidden><img alt=""></div>
 <div class="toast" id="toast" hidden><span id="toast-msg"></span><button id="toast-undo" hidden>Annuler</button></div>
 
@@ -176,6 +195,7 @@
 <script src="js/sheet.js"></script>
 <script src="js/scan.js"></script>
 <script src="js/bought.js"></script>
+<script src="js/recap.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/main.js"></script>
 </body>
