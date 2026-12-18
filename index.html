@@ -32,17 +32,18 @@
       <span>Code <b id="assoc-code"></b> : touche le jeu correspondant</span>
       <button class="icon-btn" id="assoc-cancel" aria-label="Annuler">✕</button>
     </div>
-    <div class="chips" id="plat-chips"></div>
-    <div class="filters">
-      <div class="seg" id="f-scope">
-        <button class="active" data-v="list">Ma liste</button>
-        <button data-v="all">Catalogue</button>
-      </div>
-      <button class="chip" id="f-deals" title="Jeux avec une offre notée sous mon prix max">€ Affaires</button>
-      <button class="chip" id="f-more" aria-expanded="false">Filtres <b id="f-more-n"></b></button>
+    <div class="toolbar">
+      <button class="tool main" id="f-plat"><small>Console</small><span id="f-plat-name">Toutes</span></button>
+      <button class="tool" id="f-sort"><small>Rangé par</small><span id="f-sort-name">Priorité</span></button>
+      <button class="tool" id="f-more" aria-expanded="false"><small>Filtres</small><span id="f-more-n">aucun</span></button>
       <button class="icon-btn" id="f-view" title="Liste / grille">▦</button>
     </div>
     <div class="filters more" id="f-more-panel" hidden>
+      <div class="seg" id="f-scope">
+        <button class="active" data-v="list">Ma liste</button>
+        <button data-v="all">Tout le catalogue</button>
+      </div>
+      <button class="chip" id="f-deals" title="Jeux avec une offre notée sous mon prix max">€ Affaires seulement</button>
       <div class="seg" id="f-region">
         <button class="active" data-v="">Toutes</button><button data-v="JP">JAP</button><button data-v="EU">EU</button><button data-v="US">US</button>
       </div>
@@ -58,6 +59,8 @@
     <div class="games" id="games"></div>
     <div class="sentinel" id="sentinel"></div>
     <div class="empty" id="empty"></div>
+    <div class="az" id="az" hidden></div>
+    <div class="az-bubble" id="az-bubble" hidden></div>
   </section>
 
   <!-- ============ SCANNER ============ -->
@@ -138,6 +141,16 @@
   <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
   <input id="q" type="search" placeholder="Titre, ex. « zelda link past »" autocomplete="off" enterkeyhint="search">
   <button class="icon-btn" id="q-clear" aria-label="Effacer">✕</button>
+</div>
+
+<!-- Choix de la console ou du rangement -->
+<div class="sheet picker" id="picker" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true">
+    <div class="sheet-grip"></div>
+    <h2 id="picker-title"></h2>
+    <div id="picker-body"></div>
+  </div>
 </div>
 
 <!-- Fiche jeu -->

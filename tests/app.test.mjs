@@ -143,3 +143,11 @@ test("synchro Wi-Fi : adresse complétée, code envoyé, erreur du PC lisible", 
   run("globalThis").fetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(wf("http://pc:8766", "x", "/pixeldays/hello"), /injoignable/);
 });
+
+test("ordre alphabétique : X-Men reste à la lettre X, les chiffres sous #", () => {
+  const run = load("core.js", "data.js");
+  assert.equal(run("sortKey")("X-Men: Mutant Apocalypse"), "x men mutant apocalypse");
+  assert.equal(run("letterOf")({ s: run("sortKey")("X-Men") }), "X");
+  assert.equal(run("letterOf")({ s: run("sortKey")("10,000 Bullets") }), "#");
+  assert.equal(run("letterOf")({ s: run("sortKey")("Ōkami") }), "O");
+});

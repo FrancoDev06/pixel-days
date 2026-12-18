@@ -24,7 +24,7 @@ L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un 
 
 | | |
 |---|---|
-| **Liste** | Ma liste à acheter **en sections** : Indispensables, Envies, Bonus (liseré de couleur, compteur). Un jeu tient sur **une ligne, toutes éditions** (JAP / US / EU en pastilles). Une puce par console (Mega Drive et Genesis ensemble). Filtres : affaires, édition, état, priorité, achetés. Affichage en liste ou en grille de jaquettes. |
+| **Liste** | Ma liste à acheter **en sections** : Indispensables, Envies, Bonus (liseré de couleur, compteur). Un jeu tient sur **une ligne, toutes éditions** (JAP / US / EU en pastilles). En haut, une seule ligne : **Console** (grille de toutes les consoles, avec le nombre de jeux qu'il reste à trouver ; Mega Drive et Genesis ensemble), **Rangé par** (priorité, console ou A–Z, une section par groupe), **Filtres** (ma liste ou tout le catalogue, affaires, édition, état, priorité, achetés). **Barre A–Z** sur le bord droit : glisser le pouce saute à la lettre dans la section affichée. Affichage en liste ou en grille de jaquettes. |
 | **Déjà à toi** | Un jeu dont je possède une édition s'affiche en vert (« ✓ Déjà à toi · EU complet »), dans la liste, la recherche, le scanner et la fiche : jamais de doublon acheté par erreur. |
 | **Chercher** | La barre en bas, utilisable à une main. Tolère les fautes (« castelvania »), les initiales (« ff7 ») et les mots collés (« streetfighter »). Cherche aussi dans tout le catalogue. |
 | **Scanner** | Code-barres lu par l'appareil photo. Au premier scan, je choisis le jeu et l'appli s'en souvient. |

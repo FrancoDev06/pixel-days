@@ -22,6 +22,7 @@ function setPack(pack) {
     g.k = keyOf(g.p, g.g);
     g.n = norm(g.t);
     g.nc = g.n.replace(/ /g, "");
+    g.s = sortKey(g.t);
     g.ni = g.n.split(" ").map((w) => w[0]).join("");   // initiales : « ff » trouve « final fantasy »
     g.starts = new Set();
     for (let i = 0, pos = 0, words = g.n.split(" "); i < words.length; pos += words[i++].length) g.starts.add(pos);
@@ -57,6 +58,11 @@ function norm(t) {
     .replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()
     .split(" ").map((w) => ROMAN[w] || w).join(" ");
 }
+
+// Ordre alphabétique : sans accents ni ponctuation, mais sans chiffres romains (« X-Men » reste à X, pas à 10)
+const sortKey = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Lettre de la barre A–Z : « # » pour les titres qui commencent par un chiffre
+const letterOf = (g) => /[a-z]/.test(g.s[0] || "") ? g.s[0].toUpperCase() : "#";
 
 /* ------------------------------------------------------------------ jeu courant */
 // Ce que je veux pour ce jeu : wishlist du pack + mes modifications sur le téléphone

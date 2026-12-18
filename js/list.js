@@ -1,7 +1,11 @@
 "use strict";
-// Onglet Liste : consoles, filtres, recherche tolérante, liste ou grille, chargement au fil du défilement
+// Onglet Liste : console, rangement, filtres, recherche tolérante, liste ou grille, barre A–Z, chargement au fil du défilement
 
-const L = { plat: 0, scope: "list", deals: false, region: "", cond: "", prio: "", bought: false, grid: false, q: "", rows: [], shown: 0 };
+const L = { plat: 0, group: "prio", scope: "list", deals: false, region: "", cond: "", prio: "", bought: false, grid: false, q: "",
+  rows: [], shown: 0 };
+const GROUPS = { prio: ["Priorité", "Indispensables, puis Envies, puis Bonus"], console: ["Console", "Une section par console"],
+  alpha: ["A–Z", "Une section par lettre"] };
+const byTitle = (() => { const c = new Intl.Collator("fr", { numeric: true }).compare; return (a, b) => c(a.lead.s, b.lead.s); })();
 const PAGE = 60;
 
 function inList(g) { return !!wishOf(g); }
@@ -86,17 +90,24 @@ function computeRows() {
     groups.get(g.f).push(g);
   }
   const rows = [...groups].map(([f, items]) => family(f, items));
-  const byTitle = (a, b) => a.lead.n.localeCompare(b.lead.n);
   if (q) {
     // Ma liste d'abord, puis les titres qui commencent par la recherche
     const mine = (r) => r.items.some((g) => wishOf(g));
     rows.sort((a, b) => (mine(b) - mine(a)) || (!a.lead.n.startsWith(q) - !b.lead.n.startsWith(q)) || byTitle(a, b));
-  } else if (L.scope === "list") rows.sort((a, b) => (a.prio - b.prio) || byTitle(a, b));
+    L.sections = false;
+    return rows;
+  }
+  // Sections : priorité (seulement dans ma liste : le catalogue n'en a pas), console ou lettre
+  L.grouped = L.group === "prio" && L.scope !== "list" ? "alpha" : L.group;
+  for (const r of rows) {
+    r.sec = L.grouped === "prio" ? r.prio : L.grouped === "console" ? consoleName(r.lead) : letterOf(r.lead);
+  }
+  if (L.grouped === "prio") rows.sort((a, b) => (a.prio - b.prio) || byTitle(a, b));
+  else if (L.grouped === "console") rows.sort((a, b) => a.sec.localeCompare(b.sec, "fr") || byTitle(a, b));
   else rows.sort(byTitle);
-  // Sections par priorité : seulement dans ma liste, hors recherche
-  L.sections = !q && L.scope === "list";
+  L.sections = true;
   L.counts = {};
-  if (L.sections) for (const r of rows) L.counts[r.prio] = (L.counts[r.prio] || 0) + 1;
+  for (const r of rows) L.counts[r.sec] = (L.counts[r.sec] || 0) + 1;
   return rows;
 }
 
@@ -120,8 +131,9 @@ function ownedHtml(row) {
   return `<span class="own-line">✓ Déjà à toi · ${owned.map(([g, w]) => `${REGION[w.bought_region || edRegion(g)] || ""} ${ownCond(w).toLowerCase()}`.trim()).join(", ")}</span>`;
 }
 
-function rowHtml(row) {
+function rowHtml(row, i) {
   if (!row.lead) row = familyRow(row);       // une édition seule (scanner) : sa famille
+  const at = i == null ? "" : ` data-i="${i}"`;
   const g = row.lead, w = wishOf(g), ref = refPrice(g, w), best = offersOf(g)[0];
   const owned = ownedIn(familyOf(g)).length > 0, allBought = owned && !row.items.some((x) => { const v = wishOf(x); return v && !v.bought; });
   const cls = `${w ? "in" : ""} ${allBought ? "bought" : owned ? "owned" : ""} ${row.prio < 9 ? "p" + row.prio : ""}`;
@@ -130,39 +142,38 @@ function rowHtml(row) {
     w?.tag ? `<span class="tag">${esc(w.tag === EVENT ? "salon" : w.tag)}</span>` : "",
     best ? `<span class="offer-chip ${priceClass(best.price, g, w)}">${euro(best.price)}</span>` : ""].join("");
   if (L.grid) {
-    return `<button class="g-card ${cls}" data-k="${g.k}">
+    return `<button class="g-card ${cls}" data-k="${g.k}"${at}>
       ${coverHtml(g)}${owned ? `<span class="own-dot">✓</span>` : ""}<span class="g-title">${esc(g.t)}</span>
       <span class="g-meta">${editionsHtml(row)}${ref && !allBought ? `<span class="ref">${euro(ref.v)}</span>` : ""}</span></button>`;
   }
   const prices = allBought && w?.price_paid != null
     ? `<span class="ref good">${euro(w.price_paid)}</span><span class="lbl">payé</span>`
-    : `${ref ? `<span class="ref">${euro(ref.v)}</span>` : `<span class="lbl">pas de prix</span>`}${w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ""}`;
-  return `<button class="g-row ${cls}" data-k="${g.k}">
+    : `${ref ? `<span class="ref">${euro(ref.v)}</span>` : ""}${w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ""}`;
+  return `<button class="g-row ${cls}" data-k="${g.k}"${at}>
     ${coverHtml(g)}
     <span class="g-main"><span class="g-title">${esc(g.t)}</span>${ownedHtml(row)}<span class="g-meta">${meta}</span></span>
     <span class="g-prices">${prices}</span></button>`;
 }
 
 const SECTIONS = { 1: ["Indispensables", "p1"], 2: ["Envies", "p2"], 3: ["Bonus", "p3"], 9: ["Déjà à toi", "own"] };
-function sectionHtml(prio) {
-  const [label, cls] = SECTIONS[prio] || SECTIONS[2];
-  return `<h3 class="sec-head ${cls}"><span>${label}</span><b>${fmt(L.counts[prio] || 0)}</b></h3>`;
+function sectionHtml(sec) {
+  const [label, cls] = L.grouped === "prio" ? SECTIONS[sec] || SECTIONS[2] : [sec, L.grouped === "alpha" ? "letter" : ""];
+  return `<h3 class="sec-head ${cls}"><span>${esc(label)}</span><b>${fmt(L.counts[sec] || 0)}</b></h3>`;
 }
 
 function renderList() {
   if (!S.pack) {
     $("#games").innerHTML = "";
     $("#count").textContent = "";
-    $("#plat-chips").innerHTML = "";
     const e = $("#empty");
     e.innerHTML = `<p>Aucune liste dans le téléphone.</p><button class="btn primary" data-goto="settings">Importer le pack MobyVault</button>`;
     e.classList.add("show");
     return;
   }
-  renderChips();
+  renderToolbar();
   L.rows = computeRows();
   L.shown = 0;
-  L.lastPrio = null;
+  L.lastSec = null;
   $("#games").className = "games" + (L.grid ? " grid" : "");
   $("#games").innerHTML = "";
   appendRows();
@@ -172,14 +183,15 @@ function renderList() {
   e.innerHTML = L.q ? `<p>Aucun jeu ne ressemble à « ${esc(L.q)} ».</p>` : `<p>Rien à afficher avec ces filtres.</p>`;
   e.classList.toggle("show", !n);
   $("#f-view").textContent = L.grid ? "☰" : "▦";
+  renderAz();
 }
 function appendRows() {
   const next = L.rows.slice(L.shown, L.shown + PAGE);
   let html = "";
-  for (const r of next) {
-    if (L.sections && r.prio !== L.lastPrio) { html += sectionHtml(r.prio); L.lastPrio = r.prio; }
-    html += rowHtml(r);
-  }
+  next.forEach((r, n) => {
+    if (L.sections && r.sec !== L.lastSec) { html += sectionHtml(r.sec); L.lastSec = r.sec; }
+    html += rowHtml(r, L.shown + n);
+  });
   $("#games").insertAdjacentHTML("beforeend", html);
   L.shown += next.length;
   watchCovers($("#games"));
@@ -188,33 +200,127 @@ new IntersectionObserver((en) => {
   if (en[0].isIntersecting && S.view === "list" && L.shown < L.rows.length) appendRows();
 }, { rootMargin: "600px 0px" }).observe($("#sentinel"));
 
-// Une puce par console (toutes éditions), avec le nombre de jeux qu'il me reste à trouver
-function renderChips() {
+/* ------------------------------------------------------------------ barre du haut : console, rangement, filtres */
+// Jeux qu'il me reste à trouver, par console (toutes éditions)
+function leftByConsole() {
   const left = new Map();
-  for (const [f, items] of S.families) {
+  for (const [, items] of S.families) {
     if (items.some((g) => { const w = wishOf(g); return w && !w.bought; })) left.set(items[0].c, (left.get(items[0].c) || 0) + 1);
   }
-  const total = [...left.values()].reduce((a, b) => a + b, 0);
-  const chip = (id, name, n) => `<button class="chip ${L.plat === id ? "active" : ""}" data-p="${esc(id)}">${esc(name)}${n ? `<b>${fmt(n)}</b>` : ""}</button>`;
-  const cons = [...S.consoles.values()].sort((a, b) => (left.get(b.key) || 0) - (left.get(a.key) || 0) || a.name.localeCompare(b.name));
-  $("#plat-chips").innerHTML = chip(0, "Toutes", total) + cons.map((c) => chip(c.key, c.name, left.get(c.key))).join("");
-  $("#plat-chips .active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  return left;
+}
+function renderToolbar() {
+  $("#f-plat-name").textContent = L.plat ? S.consoles.get(L.plat)?.name || "?" : "Toutes";
+  $("#f-plat").classList.toggle("active", !!L.plat);
+  $("#f-sort-name").textContent = GROUPS[L.group]?.[0] || "Priorité";
+  moreFiltersCount();
 }
 
+// Petite fenêtre du bas : choix de la console ou du rangement
+let pickerDone = null;
+function openPicker(title, html, onPick) {
+  $("#picker-title").textContent = title;
+  $("#picker-body").innerHTML = html;
+  $("#picker").hidden = false;
+  $("#picker .sheet-panel").scrollTop = 0;
+  pickerDone = onPick;
+  history.pushState({ picker: true }, "");
+}
+function closePicker(fromHistory) {
+  if ($("#picker").hidden) return;
+  $("#picker").hidden = true;
+  pickerDone = null;
+  if (!fromHistory && history.state?.picker) history.back();
+}
+$("#picker").addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]")) return closePicker();
+  const b = e.target.closest("[data-v]");
+  if (!b) return;
+  const done = pickerDone;
+  closePicker();
+  done?.(b.dataset.v);
+});
+window.addEventListener("popstate", () => closePicker(true));
+
+$("#f-plat").addEventListener("click", () => {
+  const left = leftByConsole(), total = [...left.values()].reduce((a, b) => a + b, 0);
+  const cons = [...S.consoles.values()].sort((a, b) => (left.get(b.key) || 0) - (left.get(a.key) || 0) || a.name.localeCompare(b.name, "fr"));
+  const btn = (id, name, n) => `<button class="pick ${String(L.plat) === String(id) ? "active" : ""} ${n ? "" : "none"}" data-v="${esc(id)}">
+    <span>${esc(name)}</span><b>${n ? fmt(n) : "—"}</b></button>`;
+  openPicker("Console", `<div class="pick-grid">${btn(0, "Toutes", total)}${cons.map((c) => btn(c.key, c.name, left.get(c.key))).join("")}</div>
+    <p class="muted small">Chiffre : jeux qu'il te reste à trouver.</p>`, (v) => {
+    L.plat = v === "0" ? 0 : v;
+    saveListPrefs();
+    renderList();
+    window.scrollTo({ top: 0 });
+  });
+});
+$("#f-sort").addEventListener("click", () => {
+  openPicker("Ranger par", `<div class="pick-list">${Object.entries(GROUPS).map(([v, [name, help]]) =>
+    `<button class="pick ${L.group === v ? "active" : ""}" data-v="${v}"><span>${name}</span><small>${help}</small></button>`).join("")}</div>`, (v) => {
+    L.group = v;
+    saveListPrefs();
+    renderList();
+    window.scrollTo({ top: 0 });
+  });
+});
+
+/* ------------------------------------------------------------------ barre A–Z (pouce sur le bord droit) */
+const LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+$("#az").innerHTML = LETTERS.map((l) => `<span>${l}</span>`).join("");
+function renderAz() {
+  const on = !!S.pack && !L.q && L.rows.length > 30;   // dans l'onglet Liste : caché avec lui
+  $("#az").hidden = !on;
+  $("#view-list").classList.toggle("with-az", on);
+}
+// Saute à la lettre dans la section affichée en haut de l'écran (ou dans toute la liste rangée A–Z)
+function jumpTo(letter) {
+  const want = LETTERS.indexOf(letter);
+  let cur = null;
+  if (L.grouped !== "alpha") {
+    const top = [...$("#games").querySelectorAll("[data-i]")].find((el) => el.getBoundingClientRect().bottom > 110);
+    cur = top ? L.rows[+top.dataset.i]?.sec : L.rows[0]?.sec;
+  }
+  let j = -1, last = -1;
+  for (let i = 0; i < L.rows.length; i++) {
+    const r = L.rows[i];
+    if (cur !== null && r.sec !== cur) { if (last >= 0) break; continue; }
+    last = i;
+    if (LETTERS.indexOf(letterOf(r.lead)) >= want) { j = i; break; }
+  }
+  if (j < 0) j = last;
+  if (j < 0) return;
+  while (L.shown <= j) appendRows();
+  const el = $(`#games [data-i="${j}"]`);
+  if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (L.sections ? 104 : 66) });
+}
+(() => {
+  const az = $("#az"), bubble = $("#az-bubble");
+  let lastLetter = null;
+  const pick = (e) => {
+    const r = az.getBoundingClientRect();
+    const i = Math.max(0, Math.min(LETTERS.length - 1, Math.floor((e.clientY - r.top) / r.height * LETTERS.length)));
+    const l = LETTERS[i];
+    if (l === lastLetter) return;
+    lastLetter = l;
+    bubble.textContent = l;
+    bubble.hidden = false;
+    jumpTo(l);
+  };
+  az.addEventListener("pointerdown", (e) => { e.preventDefault(); az.setPointerCapture(e.pointerId); az.classList.add("on"); lastLetter = null; pick(e); });
+  az.addEventListener("pointermove", (e) => { if (az.hasPointerCapture(e.pointerId)) pick(e); });
+  const end = () => { az.classList.remove("on"); bubble.hidden = true; };
+  az.addEventListener("pointerup", end);
+  az.addEventListener("pointercancel", end);
+})();
+
 function moreFiltersCount() {
-  const n = [L.region, L.cond, L.prio].filter(Boolean).length + (L.bought ? 1 : 0);
-  $("#f-more-n").textContent = n || "";
+  const on = [L.scope === "all" && "catalogue", L.deals && "affaires", L.region, L.cond && COND[L.cond], L.prio && "priorité", L.bought && "achetés"].filter(Boolean);
+  $("#f-more-n").textContent = !on.length ? "aucun" : on.length === 1 ? on[0] : `${on.length} actifs`;
+  $("#f-more").classList.toggle("active", on.length > 0);
 }
 
 /* ------------------------------------------------------------------ événements */
-$("#plat-chips").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-p]");
-  if (!b) return;
-  L.plat = b.dataset.p === "0" ? 0 : b.dataset.p;
-  saveListPrefs();
-  renderList();
-  window.scrollTo({ top: 0 });
-});
 function bindSeg(id, prop) {
   $$(`${id} button`).forEach((b) => b.addEventListener("click", () => {
     L[prop] = b.dataset.v;
@@ -231,12 +337,14 @@ bindSeg("#f-prio", "prio");
 $("#f-deals").addEventListener("click", (e) => {
   L.deals = !L.deals;
   e.currentTarget.classList.toggle("active", L.deals);
+  moreFiltersCount();
   renderList();
 });
 $("#f-more").addEventListener("click", (e) => {
   const p = $("#f-more-panel");
   p.hidden = !p.hidden;
-  e.currentTarget.classList.toggle("active", !p.hidden);
+  e.currentTarget.setAttribute("aria-expanded", String(!p.hidden));
+  e.currentTarget.classList.toggle("open", !p.hidden);
 });
 $("#f-bought").addEventListener("change", (e) => { L.bought = e.target.checked; moreFiltersCount(); saveListPrefs(); renderList(); });
 $("#f-view").addEventListener("click", () => { L.grid = !L.grid; saveListPrefs(); renderList(); });
@@ -258,7 +366,7 @@ $("#games").addEventListener("click", (e) => {
 });
 
 function saveListPrefs() {
-  saveSettings({ list: { plat: L.plat, scope: L.scope, region: L.region, cond: L.cond, prio: L.prio, bought: L.bought, grid: L.grid } });
+  saveSettings({ list: { plat: L.plat, group: L.group, scope: L.scope, region: L.region, cond: L.cond, prio: L.prio, bought: L.bought, grid: L.grid } });
 }
 function restoreListPrefs() {
   Object.assign(L, S.settings.list || {});
@@ -267,5 +375,6 @@ function restoreListPrefs() {
     $$(`${id} button`).forEach((b) => b.classList.toggle("active", b.dataset.v === String(L[prop])));
   }
   $("#f-bought").checked = L.bought;
+  if (!GROUPS[L.group]) L.group = "prio";
   moreFiltersCount();
 }

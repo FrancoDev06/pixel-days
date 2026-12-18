@@ -7,7 +7,7 @@ function openSheet(g, opts = {}) {
   SH = { g, buying: !!opts.buying, open: opts.buying ? "buy" : null };
   renderSheet();
   $("#sheet").hidden = false;
-  $(".sheet-panel").scrollTop = 0;
+  $("#sheet .sheet-panel").scrollTop = 0;
   history.pushState({ sheet: true }, "");
 }
 function closeSheet(fromHistory) {
