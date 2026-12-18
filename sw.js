@@ -33,17 +33,25 @@ self.addEventListener("activate", (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Fichier de l'appli changé sur le serveur : la page propose de recharger (sinon il faut la rouvrir deux fois)
-const changed = (a, b) => {
-  const tag = (r) => r.headers.get("etag") || r.headers.get("last-modified");
-  return tag(a) && tag(b) && tag(a) !== tag(b);
-};
-let announced = 0;
-function announce() {
-  if (Date.now() - announced < 5000) return;
-  announced = Date.now();
-  setTimeout(() => self.clients.matchAll({ type: "window" })
-    .then((list) => list.forEach((c) => c.postMessage({ type: "updated" }))), 1500);
+// Mise à jour : à chaque ouverture (avec du réseau), les fichiers de l'appli sont comparés à ceux du serveur. Si l'un a
+// changé, tous sont rechargés d'un coup (addAll : tout ou rien) avant de proposer « Recharger » : jamais une page neuve
+// avec des scripts anciens.
+const tag = (r) => r && (r.headers.get("etag") || r.headers.get("last-modified"));
+let checking = null, checkedAt = 0;
+function checkUpdate() {
+  if (checking || Date.now() - checkedAt < 30000) return checking;
+  checking = (async () => {
+    const cache = await caches.open(VERSION);
+    const stale = await Promise.all(SHELL.map(async (u) => {
+      const [hit, res] = await Promise.all([cache.match(u), fetch(u, { cache: "no-cache" })]);
+      return res.ok && (!hit || (tag(hit) && tag(res) && tag(hit) !== tag(res)));
+    }));
+    if (!stale.some(Boolean)) return;
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })));
+    const list = await self.clients.matchAll({ type: "window" });
+    list.forEach((c) => c.postMessage({ type: "updated" }));
+  })().catch(() => {}).finally(() => { checking = null; checkedAt = Date.now(); });
+  return checking;
 }
 
 self.addEventListener("fetch", (e) => {
@@ -51,23 +59,20 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   const fonts = url.host.endsWith("fonts.googleapis.com") || url.host.endsWith("fonts.gstatic.com");
   if (url.origin !== location.origin && !fonts) return;
-  // Ouverture de l'appli (/, /index.html…) : la page en cache, même sans réseau
-  const key = e.request.mode === "navigate" ? "index.html" : e.request;
+  const nav = e.request.mode === "navigate";
+  // Ouverture de l'appli (/, /index.html…) : la page en cache, même sans réseau ; puis recherche d'une mise à jour
+  const key = nav ? "index.html" : e.request;
+  if (nav) e.waitUntil(new Promise((r) => setTimeout(r, 2000)).then(checkUpdate));
   e.respondWith(caches.open(VERSION).then(async (cache) => {
     const hit = await cache.match(key, { ignoreSearch: true });
-    // Polices : elles ne changent pas, le cache suffit. Fichiers de l'appli : rafraîchis en arrière-plan.
+    if (hit) return hit;
+    // Absent du cache (jaquette d'un autre fichier, police…) : réseau, gardé pour la suite
     // (une requête « navigate » ne peut pas être recopiée avec des options : on refait la demande par son adresse)
-    const fresh = hit && fonts ? null : fetch(e.request.mode === "navigate" ? url.href : e.request, { cache: "no-cache" }).then(async (res) => {
-      if (res.ok) {
-        await cache.put(key, res.clone());
-        if (hit && !fonts && changed(hit, res)) announce();
-      }
-      return res;
-    });
-    if (hit) {
-      if (fresh) e.waitUntil(fresh.catch(() => {}));
-      return hit;
-    }
-    return fresh;
+    const res = await fetch(nav ? url.href : e.request);
+    if (res.ok && (fonts || nav || SHELL.some((u) => url.pathname.endsWith("/" + u)))) cache.put(key, res.clone());
+    return res;
   }));
 });
+
+// Page revenue au premier plan sans rechargement (appli laissée ouverte) : elle demande elle-même une vérification
+self.addEventListener("message", (e) => { if (e.data?.type === "check") e.waitUntil(checkUpdate()); });
