@@ -119,3 +119,24 @@ test("pack refusé s'il n'est pas un pack Pixel Days ou s'il est plus récent qu
   assert.throws(() => check({ app: "autre" }), /pas un pack/);
   assert.throws(() => check({ app: "pixel-days", version: 2 }), /plus récent/);
 });
+
+test("synchro Wi-Fi : adresse complétée, code envoyé, erreur du PC lisible", async () => {
+  const run = load("core.js", "data.js");
+  const base = run("wifiBase");
+  assert.equal(base("192.168.1.20"), "http://192.168.1.20:8766");
+  assert.equal(base(" http://192.168.1.20:9000/ "), "http://192.168.1.20:9000");
+  assert.throws(() => base(""), /adresse/);
+  const calls = [];
+  run("globalThis").fetch = async (url, init) => {
+    calls.push([url, init]);
+    return init.headers["X-Pixel-Days-Key"] === "AB12CD34"
+      ? new Response("{}") : new Response('{"error": "code de synchro incorrect"}', { status: 401 });
+  };
+  const wf = run("wifiFetch");
+  await wf("http://pc:8766", " ab12cd34 ", "/pixeldays/hello");
+  assert.equal(calls[0][0], "http://pc:8766/pixeldays/hello");
+  assert.equal(calls[0][1].targetAddressSpace, "local");
+  await assert.rejects(wf("http://pc:8766", "faux", "/pixeldays/hello"), /code de synchro incorrect/);
+  run("globalThis").fetch = async () => { throw new TypeError("Failed to fetch"); };
+  await assert.rejects(wf("http://pc:8766", "x", "/pixeldays/hello"), /injoignable/);
+});

@@ -90,7 +90,17 @@
   <!-- ============ RÉGLAGES ============ -->
   <section class="view" id="view-settings">
     <div class="card">
-      <h2>Pack MobyVault</h2>
+      <h2>Synchro Wi-Fi avec le PC</h2>
+      <p class="muted" id="wifi-info">Même Wi-Fi que le PC, MobyVault ouvert avec la synchro Wi-Fi activée (Réglages → Pixel Days).</p>
+      <div class="field-row"><input id="wifi-addr" inputmode="url" placeholder="Adresse, ex. 192.168.1.20:8766" autocomplete="off" spellcheck="false" aria-label="Adresse du PC"></div>
+      <div class="field-row"><input id="wifi-key" placeholder="Code de synchro" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code de synchro"></div>
+      <label class="check"><input type="checkbox" id="wifi-covers"> Avec les jaquettes (plus long, à faire une fois)</label>
+      <button class="btn primary block" id="wifi-sync">⇅ Synchroniser</button>
+      <div class="progress" id="wifi-progress" hidden><div class="bar"><div class="bar-fill" id="wifi-bar"></div></div><small id="wifi-msg"></small></div>
+      <p class="muted small">Envoie tes achats au PC, puis reçoit le pack à jour. Chrome demande une fois l'accès aux appareils du réseau local : accepte.</p>
+    </div>
+    <div class="card">
+      <h2>Pack MobyVault (fichier)</h2>
       <p class="muted" id="pack-info">Aucun pack importé.</p>
       <label class="btn primary block"><input type="file" id="pack-file" accept=".zip,application/zip" hidden>⇩ Importer un pack</label>
       <div class="progress" id="pack-progress" hidden><div class="bar"><div class="bar-fill" id="pack-bar"></div></div><small id="pack-msg"></small></div>

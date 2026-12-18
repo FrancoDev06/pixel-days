@@ -198,6 +198,57 @@ async function importPack(file, progress) {
   return { games: pack.games.length, covers: covers.length };
 }
 
+/* ------------------------------------------------------------------ synchro Wi-Fi avec MobyVault */
+// « 192.168.1.20 », « http://192.168.1.20:8766/ » → « http://192.168.1.20:8766 »
+function wifiBase(addr) {
+  const a = String(addr || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  if (!a) throw new Error("saisis l'adresse affichée dans MobyVault");
+  return `http://${/:\d+$/.test(a) ? a : a + ":8766"}`;
+}
+// targetAddressSpace : Chrome laisse l'appli (https) parler au PC en http sur le réseau local, après autorisation
+async function wifiFetch(base, key, path, init = {}) {
+  let res;
+  try {
+    res = await fetch(base + path, { ...init, targetAddressSpace: "local", cache: "no-store",
+      headers: { ...(init.headers || {}), "X-Pixel-Days-Key": String(key || "").trim().toUpperCase() } });
+  } catch (e) {
+    throw new Error("PC injoignable : même Wi-Fi ? MobyVault ouvert avec la synchro activée ? accès au réseau local autorisé ?");
+  }
+  if (!res.ok) {
+    let msg = `erreur ${res.status}`;
+    try { msg = (await res.json()).error || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return res;
+}
+// Envoie les achats, puis reçoit et importe le pack. progress(part 0..1, message)
+async function wifiSync(addr, key, withCovers, progress) {
+  const base = wifiBase(addr);
+  progress(0, "Connexion au PC…");
+  await wifiFetch(base, key, "/pixeldays/hello");
+  const payload = exportPayload();
+  progress(0, "Envoi de tes achats…");
+  const sent = await (await wifiFetch(base, key, "/pixeldays/import", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })).json();
+  await saveSettings({ exported_at: Date.now() / 1000 });
+  progress(0, "Préparation du pack sur le PC…");
+  const res = await wifiFetch(base, key, `/pixeldays/pack${withCovers ? "?covers=1" : ""}`);
+  // Morceaux regroupés en Blob tous les ~16 Mo : Chrome les range sur le disque, pas en mémoire
+  const reader = res.body.getReader(), blobs = [];
+  let parts = [], size = 0, got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.length;
+    got += value.length;
+    if (size >= 16e6) { blobs.push(new Blob(parts)); parts = []; size = 0; }
+    progress(0, `Réception du pack : ${(got / 1e6).toFixed(1)} Mo`);
+  }
+  const r = await importPack(new Blob([...blobs, ...parts], { type: "application/zip" }), progress);
+  return { sent, ...r };
+}
+
 /* ------------------------------------------------------------------ export des achats */
 function exportPayload() {
   const items = [...S.edits.values()].map((e) => {

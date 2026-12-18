@@ -11,6 +11,13 @@ Les données viennent de [MobyVault](../wishList) (projet voisin). Elles sont im
 3. Dans MobyVault (PC) : **Réglages → Pixel Days** → *Préparer les jaquettes*, puis **⤓ Pack complet**.
 4. Copie le zip sur le téléphone (câble USB ou Google Drive), puis dans l'appli : **Réglages → Importer un pack**.
 
+### Ou par le Wi-Fi (sans fichier à copier)
+
+1. Dans MobyVault : **Réglages → Pixel Days → Synchro Wi-Fi → Activer**. L'adresse du PC (ex. `192.168.1.12:8766`) et un code de synchro s'affichent. Windows peut demander d'autoriser Python sur les réseaux privés : accepte.
+2. Dans l'appli, téléphone sur le même Wi-Fi : **Réglages → Synchro Wi-Fi**, saisis l'adresse et le code (une seule fois), coche *Avec les jaquettes* la première fois, puis **⇅ Synchroniser**. Chrome demande l'accès aux appareils du réseau local : accepte.
+
+La synchro envoie d'abord tes achats, offres et codes-barres au PC (comme l'export), puis reçoit et importe le pack à jour. À refaire avant et après le salon.
+
 L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un pack **Données seules** : les jaquettes déjà dans le téléphone sont gardées, tout comme tes achats, offres et priorités.
 
 ## Au salon
@@ -23,13 +30,13 @@ L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un 
 | **Scanner** | Code-barres lu par l'appareil photo. Au premier scan, je choisis le jeu et l'appli s'en souvient. |
 | **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **Je n'en veux plus**, **mode vendeur** (cote en grand, sans mon prix max). Sur une console d'une seule région (SNES PAL, Super Famicom…), l'édition est celle de la console : pas de choix JAP / US / EU. |
 | **Achats** | Dépensé, reste du budget, économies par rapport à la cote, offres repérées. |
-| **Réglages** | Import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. Une pastille jaune sur l'onglet compte les changements pas encore exportés. |
+| **Réglages** | Synchro Wi-Fi avec le PC, import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. Une pastille jaune sur l'onglet compte les changements pas encore exportés. |
 
 Chaque action peut être annulée (bouton « Annuler » du message en bas). Les suppressions se confirment par un second appui.
 
 ## Après le salon
 
-**Réglages → Exporter mes achats** ouvre le menu Partager d'Android (Drive, mail, Quick Share…) avec `pixeldays-achats-AAAA-MM-JJ.json` (ou `.txt` : Chrome refuse de partager un `.json`, le contenu est le même) ; sans partage possible, le fichier est téléchargé. À faire aussi pendant le salon : un téléphone perdu ne perd alors rien. Dans MobyVault : **Réglages → Pixel Days → Importer les achats du téléphone**. Les jeux achetés, prix payés, offres, priorités, jeux ajoutés au salon (étiquette « Pixel Days 2027 ») et codes-barres appris sont reportés dans la wishlist.
+À la maison, **Réglages → Synchroniser** suffit (voir plus haut). Sinon, **Réglages → Exporter mes achats** ouvre le menu Partager d'Android (Drive, mail, Quick Share…) avec `pixeldays-achats-AAAA-MM-JJ.json` (ou `.txt` : Chrome refuse de partager un `.json`, le contenu est le même) ; sans partage possible, le fichier est téléchargé. À faire aussi pendant le salon : un téléphone perdu ne perd alors rien. Dans MobyVault : **Réglages → Pixel Days → Importer les achats du téléphone**. Les jeux achetés, prix payés, offres, priorités, jeux ajoutés au salon (étiquette « Pixel Days 2027 ») et codes-barres appris sont reportés dans la wishlist.
 
 ## Technique
 
@@ -42,7 +49,7 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | `js/core.js` | Utilitaires, état global `S`, toast avec « Annuler ». |
 | `js/db.js` | IndexedDB : pack, jaquettes, modifications, offres, codes-barres, réglages. |
 | `js/zip.js` | Lecture du pack par morceaux (`File.slice`), ZIP64, deflate via `DecompressionStream`. |
-| `js/data.js` | Fusion pack + modifications, prix de référence, offres, import du pack, export des achats. |
+| `js/data.js` | Fusion pack + modifications, prix de référence, offres, import du pack, export des achats, synchro Wi-Fi (`fetch` avec `targetAddressSpace: "local"` : Chrome autorise la page https à joindre le PC en http sur le réseau local, après accord). |
 | `js/covers.js` | Jaquettes chargées à l'affichage. |
 | `js/list.js` | Liste, filtres, recherche tolérante. |
 | `js/sheet.js` | Fiche jeu, achat, mode vendeur. |

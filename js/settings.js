@@ -3,6 +3,9 @@
 
 async function renderSettings() {
   const p = S.pack;
+  $("#wifi-addr").value = S.settings.wifi_addr || "";
+  $("#wifi-key").value = S.settings.wifi_key || "";
+  $("#wifi-covers").checked = !(await DB.count("covers"));
   $("#pack-info").innerHTML = p
     ? `Pack du ${new Date(p.created * 1000).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })} : <b>${fmt(p.games.length)}</b> jeux,
        ${p.platforms.length} consoles, <b>${fmt(await DB.count("covers"))}</b> jaquettes.`
@@ -37,6 +40,29 @@ $("#pack-file").addEventListener("change", async (e) => {
   } catch (err) {
     $("#pack-msg").textContent = "Échec : " + err.message;
     toast(err.message, { error: true });
+  }
+});
+
+/* ------------------------------------------------------------------ synchro Wi-Fi */
+$("#wifi-sync").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, box = $("#wifi-progress");
+  const addr = $("#wifi-addr").value.trim(), key = $("#wifi-key").value.trim().toUpperCase();
+  await saveSettings({ wifi_addr: addr, wifi_key: key });
+  btn.disabled = true;
+  box.hidden = false;
+  $("#wifi-bar").style.width = "0%";
+  try {
+    const r = await wifiSync(addr, key, $("#wifi-covers").checked,
+      (pct, msg) => { $("#wifi-bar").style.width = pct * 100 + "%"; $("#wifi-msg").textContent = msg; });
+    const s = r.sent;
+    toast(`Synchro faite : ${s.bought} achat(s) envoyé(s), pack de ${fmt(r.games)} jeux reçu${r.covers ? ` avec ${fmt(r.covers)} jaquettes` : ""}`);
+    box.hidden = true;
+  } catch (err) {
+    $("#wifi-msg").textContent = "Échec : " + err.message;
+    toast(err.message, { error: true });
+  } finally {
+    btn.disabled = false;
+    refreshAll();
   }
 });
 
