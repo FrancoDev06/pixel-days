@@ -45,7 +45,7 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Vues, navigation en bas, fiche jeu, mode vendeur. |
-| `sw.js` | Service worker : appli et polices en cache. Chaque fichier est rafraîchi en arrière-plan quand il y a du réseau (à jour à l'ouverture suivante) ; changer `VERSION` force un rechargement complet. |
+| `sw.js` | Service worker : appli et polices en cache. À chaque ouverture avec du réseau, si un fichier a changé sur GitHub Pages, tous sont rechargés d'un coup puis l'appli propose « Recharger » (jamais une page neuve avec des scripts anciens). |
 | `js/core.js` | Utilitaires, état global `S`, toast avec « Annuler ». |
 | `js/db.js` | IndexedDB : pack, jaquettes, modifications, offres, codes-barres, réglages. |
 | `js/zip.js` | Lecture du pack par morceaux (`File.slice`), ZIP64, deflate via `DecompressionStream`. |

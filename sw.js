@@ -1,6 +1,6 @@
 "use strict";
-// Hors ligne : l'appli est mise en cache à l'installation, puis chaque fichier ouvert avec du réseau est rafraîchi en
-// arrière-plan (servi depuis le cache, à jour à l'ouverture suivante). Changer VERSION force un rechargement complet.
+// Hors ligne : l'appli est mise en cache à l'installation et toujours servie depuis le cache. À chaque ouverture avec du
+// réseau, checkUpdate() recharge tous les fichiers d'un coup si l'un a changé, puis la page propose « Recharger ».
 const VERSION = "pixel-days-v3";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
