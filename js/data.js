@@ -200,10 +200,14 @@ async function importPack(file, progress) {
 
 /* ------------------------------------------------------------------ synchro Wi-Fi avec MobyVault */
 // « 192.168.1.20 », « http://192.168.1.20:8766/ » → « http://192.168.1.20:8766 »
+// Clavier du téléphone : espaces, virgules à la place des points, « ; » à la place de « : » corrigés
 function wifiBase(addr) {
-  const a = String(addr || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const a = String(addr || "").replace(/\s+/g, "").replace(/^https?:\/\//i, "").replace(/\/.*$/, "")
+    .replace(/,/g, ".").replace(/;/g, ":");
   if (!a) throw new Error("saisis l'adresse affichée dans MobyVault");
-  return `http://${/:\d+$/.test(a) ? a : a + ":8766"}`;
+  const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/.exec(a);
+  if (!m) throw new Error(`adresse « ${addr} » mal écrite : recopie-la comme dans MobyVault, ex. 192.168.1.12:8766`);
+  return `http://${m[1]}:${m[2] || 8766}`;
 }
 // targetAddressSpace : Chrome laisse l'appli (https) parler au PC en http sur le réseau local, après autorisation
 async function wifiFetch(base, key, path, init = {}) {

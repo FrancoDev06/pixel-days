@@ -125,7 +125,10 @@ test("synchro Wi-Fi : adresse complétée, code envoyé, erreur du PC lisible", 
   const base = run("wifiBase");
   assert.equal(base("192.168.1.20"), "http://192.168.1.20:8766");
   assert.equal(base(" http://192.168.1.20:9000/ "), "http://192.168.1.20:9000");
+  assert.equal(base("192,168,1,12 : 8766"), "http://192.168.1.12:8766");
+  assert.equal(base("192.168.1.12;8766"), "http://192.168.1.12:8766");
   assert.throws(() => base(""), /adresse/);
+  assert.throws(() => base("192.168.1"), /mal écrite/);
   const calls = [];
   run("globalThis").fetch = async (url, init) => {
     calls.push([url, init]);
