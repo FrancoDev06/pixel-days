@@ -59,6 +59,7 @@ function renderSheet() {
           ${w?.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}</div>
         <div class="sh-actions">
           <button class="btn" data-act="seller">👁 Mode vendeur</button>
+          <a class="btn" href="${esc(videoUrl(g))}" target="_blank" rel="noopener">▶ Vidéo</a>
           ${S.lastCode && !S.codes.has(S.lastCode) ? `<button class="btn ghost" data-act="assoc">▮▯ Associer le code ${esc(S.lastCode)}</button>` : ""}
         </div>
       </div></div>

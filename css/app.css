@@ -460,3 +460,7 @@ body.tri-on { overflow: hidden; }
 .tri-more #tri-undo { font-size: 20px; }
 .tri-done { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 20px; }
 .tri-done p { font: 600 17px var(--display); }
+.tri-cov[data-video] { cursor: pointer; }
+.tri-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center; padding-left: 4px; font-size: 20px; color: #fff; pointer-events: none;
+  background: rgba(11, 13, 18, .6); border: 2px solid rgba(255, 255, 255, .75); backdrop-filter: blur(4px); box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .9); }

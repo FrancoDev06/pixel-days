@@ -100,6 +100,10 @@ function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w
   return null;
 }
 
+// Vidéo du jeu : recherche YouTube (titre, console, « gameplay »), ouverte dans l'appli YouTube du téléphone
+const videoUrl = (g) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(`${g.t} ${consoleName(g)} gameplay`);
+function openVideo(g) { window.open(videoUrl(g), "_blank", "noopener"); }
+
 function offersOf(g) {
   return S.offers.filter((o) => o.p === g.p && o.g === g.g).sort((a, b) => a.price - b.price);
 }

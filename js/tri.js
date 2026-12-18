@@ -121,7 +121,7 @@ function renderTri() {
   const owned = ownedIn(fam), sc = famScore(fam), skipped = add && fam.some(isSkipped);
   const info = [consoleName(g), g.y, sc ? `note ${String(sc).replace(".", ",")}/10` : null].filter(Boolean).join(" · ");
   $("#tri-stage").innerHTML = `<article class="tri-card" id="tri-card">
-      <div class="tri-cov">${coverHtml(g)}<span class="tri-stamp" id="tri-stamp"></span></div>
+      <div class="tri-cov" data-video>${coverHtml(g)}<span class="tri-play" aria-hidden="true">▶</span><span class="tri-stamp" id="tri-stamp"></span></div>
       <h3>${esc(g.t)}</h3>
       <p class="muted">${esc(info)}</p>
       <div class="tri-eds">${eds}</div>
@@ -135,8 +135,8 @@ function renderTri() {
   $("#tri-skip").textContent = TRI_ACTS[TR.mode].skip;
   $("#tri-no").textContent = "✕ " + TRI_ACTS[TR.mode].no;
   $("#tri-act").classList.toggle("adding", add);
-  $("#tri-hint").textContent = add ? "Ajouter en… · glisse → envie, ← non" : "Glisse : → envie · ← non · ↑ indispensable";
-  bindSwipe($("#tri-card"));
+  $("#tri-hint").textContent = add ? "▶ vidéo : touche · glisse → envie · ← non" : "▶ vidéo : touche · → envie · ← non · ↑ indisp.";
+  bindSwipe($("#tri-card"), g);
 }
 function renderTriDone() {
   const c = TR.c ? ` sur ${S.consoles.get(TR.c)?.name || "cette console"}` : "";
@@ -192,16 +192,22 @@ async function triUndo() {
 }
 
 /* ------------------------------------------------------------------ glisser la carte */
-// À droite : Envie (ou ajouter en envie), à gauche : je n'en veux plus, vers le haut : Indispensable
-const SWIPE = 90;
-function bindSwipe(card) {
-  let x0 = null, y0 = 0, dx = 0, dy = 0;
+// À droite : Envie (ou ajouter en envie), à gauche : je n'en veux plus, vers le haut : Indispensable.
+// Toucher la jaquette sans glisser : la vidéo du jeu
+const SWIPE = 90, TAP = 10;
+function bindSwipe(card, g) {
+  let x0 = null, y0 = 0, dx = 0, dy = 0, onCover = false;
   const stamp = $("#tri-stamp"), names = { 2: "Envie", 1: "Indispensable", no: TR.mode === "add" ? "Non" : "Retiré" };
   const which = () => dy < -SWIPE && Math.abs(dy) > Math.abs(dx) ? "1" : dx > SWIPE ? "2" : dx < -SWIPE ? "no" : null;
-  card.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; dx = dy = 0; card.setPointerCapture(e.pointerId); card.style.transition = "none"; });
+  card.addEventListener("pointerdown", (e) => {
+    x0 = e.clientX; y0 = e.clientY; dx = dy = 0; onCover = !!e.target.closest("[data-video]");
+    card.setPointerCapture(e.pointerId); card.style.transition = "none";
+  });
   card.addEventListener("pointermove", (e) => {
     if (x0 == null) return;
-    dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0);
+    dx = e.clientX - x0; dy = e.clientY - y0;
+    if (Math.abs(dx) > TAP || Math.abs(dy) > TAP) onCover = false;
+    dy = Math.min(0, dy);
     card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`;
     const a = which();
     stamp.textContent = a ? names[a] : "";
@@ -212,7 +218,11 @@ function bindSwipe(card) {
     x0 = null;
     const a = which();
     card.style.transition = "";
-    if (!a) { card.style.transform = ""; stamp.className = "tri-stamp"; return; }
+    if (!a) {
+      card.style.transform = ""; stamp.className = "tri-stamp";
+      if (onCover) openVideo(g);
+      return;
+    }
     card.style.transform = a === "1" ? "translate(0, -120vh)" : `translate(${Math.sign(dx) * 130}vw, ${dy}px) rotate(${dx / 10}deg)`;
     setTimeout(() => triAct(a), 160);
   };

@@ -219,3 +219,9 @@ test("trier un par un : sans priorité, tout revoir, ajouter, les mieux notés d
   // Édition voulue montrée en premier : Mega Man X (indispensable) plutôt que Rockman X
   assert.equal(run("triLead")(S.families.get(snes)).t, "Mega Man X");
 });
+
+test("vidéo du jeu : recherche YouTube avec le titre et la console", () => {
+  const run = withPack(), S = run("S");
+  const url = run("videoUrl")(S.byKey.get("100151/-8"));
+  assert.equal(url, "https://www.youtube.com/results?search_query=Rockman%20X%20Super%20Nintendo%20gameplay");
+});
