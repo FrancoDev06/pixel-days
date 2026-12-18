@@ -39,7 +39,8 @@ function setPack(pack) {
   }
   for (const g of S.games) {
     g.c = S.platforms.get(g.p)?.moby || String(g.p);
-    g.f = `${g.c}|${g.g}`;
+    // fa : jeu commun aux éditions, calculé par MobyVault (même fiche MobyGames, sinon même titre)
+    g.f = `${g.c}|${g.fa ?? g.g}`;
     if (!S.families.has(g.f)) S.families.set(g.f, []);
     S.families.get(g.f).push(g);
   }
@@ -61,7 +62,7 @@ function norm(t) {
 // Ce que je veux pour ce jeu : wishlist du pack + mes modifications sur le téléphone
 function wishOf(g) {
   const e = S.edits.get(g.k);
-  if (!g.w && !e?.added) return null;
+  if (e?.removed || (!g.w && !e?.added)) return null;   // retiré de ma liste sur le téléphone
   return { ...(g.w || {}), ...(e || {}) };
 }
 const platName = (p) => S.platforms.get(p)?.name || String(p);
@@ -78,7 +79,8 @@ const ownedIn = (list) => list.map((x) => [x, wishOf(x)]).filter(([, w]) => w?.b
 // État d'un exemplaire possédé : complet, en boîte sans notice, loose
 const ownCond = (w) => (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? "Sans notice" : "Complet") : "Loose";
 const prioOf = (w) => +(w?.priority || 2);
-const wantRegion = (g, w) => w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
+// Console d'une seule région (SNES PAL, Super Famicom…) : l'édition est celle de la console, jamais un autre choix
+const wantRegion = (g, w) => platRegion(g.p) || w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
 const wantCond = (w) => w?.condition || "loose";
 
 // Prix de référence : médiane eBay de l'édition et de l'état voulus, sinon PriceCharting, sinon prix net du PC
@@ -102,6 +104,12 @@ function priceClass(price, g, w = wishOf(g)) {
 }
 
 /* ------------------------------------------------------------------ modifications */
+// Je veux (de nouveau) ce jeu : retiré sur le téléphone, il revient tel que dans le pack ; sinon il est ajouté au salon
+function wantAgain(g) {
+  if (g.w) return { removed: null };
+  return { added: true, removed: null, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) };
+}
+
 let lastUndo = null;
 async function editGame(g, changes, label) {
   const before = S.edits.has(g.k) ? { ...S.edits.get(g.k) } : null;
@@ -142,6 +150,13 @@ async function saveSettings(changes) {
   await DB.put("kv", S.settings, "settings");
 }
 
+// Modifications et offres notées depuis le dernier export : ce qui serait perdu avec le téléphone
+function unsavedCount() {
+  const since = S.settings.exported_at || 0;
+  return [...S.edits.values()].filter((e) => (e.changed_at || 0) > since).length
+    + S.offers.filter((o) => !o.fromPack && o.at > since).length;
+}
+
 /* ------------------------------------------------------------------ statistiques */
 function purchases() {
   // Achats faits avec le téléphone (les jeux déjà possédés avant le salon ne comptent pas dans le budget)
@@ -154,11 +169,17 @@ function purchases() {
 }
 
 /* ------------------------------------------------------------------ import du pack */
+const PACK_VERSION = 1;   // format de data.json compris par cette appli (pixeldays/catalog.py de MobyVault)
+function checkPack(pack) {
+  if (pack?.app !== "pixel-days") throw new Error("ce zip n'est pas un pack Pixel Days");
+  if ((pack.version || 1) > PACK_VERSION) throw new Error("pack plus récent que l'appli : rouvre l'appli avec du réseau pour la mettre à jour, puis réimporte");
+}
+
 async function importPack(file, progress) {
   const zip = await Zip.open(file);
   progress(0, "Lecture des données…");
   const pack = JSON.parse(await Zip.text(zip, "data.json"));
-  if (pack.app !== "pixel-days") throw new Error("ce zip n'est pas un pack Pixel Days");
+  checkPack(pack);
   const covers = [...zip.entries.values()].filter((e) => e.name.startsWith("covers/") && e.name.endsWith(".webp"));
   if (covers.length) {
     try { await navigator.storage?.persist?.(); } catch (e) {}
@@ -180,7 +201,8 @@ async function importPack(file, progress) {
 /* ------------------------------------------------------------------ export des achats */
 function exportPayload() {
   const items = [...S.edits.values()].map((e) => {
-    const { changed_at, added, ...rest } = e;
+    if (e.removed) return { p: e.p, g: e.g, title: e.title, removed: 1 };   // « je n'en veux plus »
+    const { changed_at, added, removed, ...rest } = e;
     const g = S.byKey.get(keyOf(e.p, e.g));
     if (added && !g?.w) Object.assign(rest, { tag: rest.tag || EVENT, condition: rest.condition || "loose",
       region: rest.region || (g ? wantRegion(g, null) : S.pack?.preferred) });

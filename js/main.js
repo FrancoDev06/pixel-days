@@ -35,6 +35,8 @@ function refreshAll() {
 
 (async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // Achats et offres notés au salon : à protéger de l'effacement automatique d'Android dès le démarrage
+  try { await navigator.storage?.persist?.(); } catch (e) {}
   await loadAll();
   $("#event").textContent = S.pack?.event?.replace("Pixel Days ", "") || "2027";
   restoreListPrefs();

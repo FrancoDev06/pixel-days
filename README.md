@@ -21,15 +21,15 @@ L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un 
 | **Déjà à toi** | Un jeu dont je possède une édition s'affiche en vert (« ✓ Déjà à toi · EU complet »), dans la liste, la recherche, le scanner et la fiche : jamais de doublon acheté par erreur. |
 | **Chercher** | La barre en bas, utilisable à une main. Tolère les fautes (« castelvania »), les initiales (« ff7 ») et les mots collés (« streetfighter »). Cherche aussi dans tout le catalogue. |
 | **Scanner** | Code-barres lu par l'appareil photo. Au premier scan, je choisis le jeu et l'appli s'en souvient. |
-| **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **mode vendeur** (cote en grand, sans mon prix max). |
+| **Fiche jeu** | En haut : la cote et mon prix max en grand, la meilleure offre vue, deux gros boutons **Je l'achète** et **Noter une offre**. Boutons d'édition (JAP / US / EU) pour passer d'une édition à l'autre. Puis priorité, ce que je cherche, prix eBay et PriceCharting par édition et état, mon prix max, **offres des stands** (vert ≤ max, orange ≤ +15 %, rouge), achat (prix payé, état et édition réels, stand, note), **Je n'en veux plus**, **mode vendeur** (cote en grand, sans mon prix max). Sur une console d'une seule région (SNES PAL, Super Famicom…), l'édition est celle de la console : pas de choix JAP / US / EU. |
 | **Achats** | Dépensé, reste du budget, économies par rapport à la cote, offres repérées. |
-| **Réglages** | Import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. |
+| **Réglages** | Import du pack, budget, écran toujours allumé, **export des achats** vers MobyVault. Une pastille jaune sur l'onglet compte les changements pas encore exportés. |
 
 Chaque action peut être annulée (bouton « Annuler » du message en bas). Les suppressions se confirment par un second appui.
 
 ## Après le salon
 
-**Réglages → Exporter mes achats** crée `pixeldays-achats-AAAA-MM-JJ.json`. Dans MobyVault : **Réglages → Pixel Days → Importer les achats du téléphone**. Les jeux achetés, prix payés, offres, priorités, jeux ajoutés au salon (étiquette « Pixel Days 2027 ») et codes-barres appris sont reportés dans la wishlist.
+**Réglages → Exporter mes achats** ouvre le menu Partager d'Android (Drive, mail, Quick Share…) avec `pixeldays-achats-AAAA-MM-JJ.json` (ou `.txt` : Chrome refuse de partager un `.json`, le contenu est le même) ; sans partage possible, le fichier est téléchargé. À faire aussi pendant le salon : un téléphone perdu ne perd alors rien. Dans MobyVault : **Réglages → Pixel Days → Importer les achats du téléphone**. Les jeux achetés, prix payés, offres, priorités, jeux ajoutés au salon (étiquette « Pixel Days 2027 ») et codes-barres appris sont reportés dans la wishlist.
 
 ## Technique
 
@@ -38,7 +38,7 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Vues, navigation en bas, fiche jeu, mode vendeur. |
-| `sw.js` | Service worker : appli et polices en cache. **Changer `VERSION` à chaque publication.** |
+| `sw.js` | Service worker : appli et polices en cache. Chaque fichier est rafraîchi en arrière-plan quand il y a du réseau (à jour à l'ouverture suivante) ; changer `VERSION` force un rechargement complet. |
 | `js/core.js` | Utilitaires, état global `S`, toast avec « Annuler ». |
 | `js/db.js` | IndexedDB : pack, jaquettes, modifications, offres, codes-barres, réglages. |
 | `js/zip.js` | Lecture du pack par morceaux (`File.slice`), ZIP64, deflate via `DecompressionStream`. |
@@ -51,5 +51,11 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | `js/settings.js` | Réglages, écran allumé (`Wake Lock`), export. |
 
 Les modifications faites sur le téléphone sont gardées à part du pack (store `edits`). Réimporter un pack ne les efface donc pas. Elles sont effacées seulement par **Réglages → Effacer mes modifications**, une fois importées sur le PC.
+
+Le stockage est déclaré persistant dès le démarrage (`navigator.storage.persist()`) : Android ne l'efface pas pour faire de la place.
+
+Le pack porte `version` (format de `data.json`) : un pack plus récent que l'appli est refusé. Les éditions d'un même jeu sont réunies par la clé `fa` calculée par MobyVault (même règle que « Une version par jeu »), à défaut par le numéro du jeu.
+
+Tests (Node 18+, sans dépendance) : `node --test` dans ce dossier.
 
 Tester en local : `python -m http.server 8790` dans ce dossier, puis http://localhost:8790 (le hors ligne fonctionne aussi sur localhost).

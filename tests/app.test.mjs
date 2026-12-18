@@ -1,0 +1,121 @@
+// Tests sans dépendance : node --test tests/
+// Les scripts de l'appli sont chargés tels quels dans un contexte isolé (pas de DOM : seules les fonctions sont testées).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { deflateRawSync, crc32 } from "node:zlib";
+import vm from "node:vm";
+
+function load(...files) {
+  const ctx = vm.createContext({ Blob, Response, DecompressionStream, TextDecoder, console, Date, navigator: {} });
+  for (const f of files) vm.runInContext(readFileSync(new URL(`../js/${f}`, import.meta.url), "utf8"), ctx, { filename: f });
+  return (expr) => vm.runInContext(expr, ctx);
+}
+
+/* ------------------------------------------------------------------ lecture du pack (zip) */
+// Petit zip : un fichier stocké (comme les jaquettes) et un fichier compressé (comme data.json)
+function makeZip(files) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const { name, data, deflate } of files) {
+    const raw = Buffer.from(data), body = deflate ? deflateRawSync(raw) : raw, nm = Buffer.from(name);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(deflate ? 8 : 0, 8);
+    head.writeUInt32LE(crc32(raw), 14); head.writeUInt32LE(body.length, 18); head.writeUInt32LE(raw.length, 22);
+    head.writeUInt16LE(nm.length, 26);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(deflate ? 8 : 0, 10);
+    cd.writeUInt32LE(crc32(raw), 16); cd.writeUInt32LE(body.length, 20); cd.writeUInt32LE(raw.length, 24);
+    cd.writeUInt16LE(nm.length, 28); cd.writeUInt32LE(offset, 42);
+    locals.push(head, nm, body);
+    centrals.push(cd, nm);
+    offset += 30 + nm.length + body.length;
+  }
+  const cdBuf = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cdBuf.length, 12); end.writeUInt32LE(offset, 16);
+  return new Blob([Buffer.concat([...locals, cdBuf, end])]);
+}
+
+test("le zip du pack se lit, fichier stocké et fichier compressé", async () => {
+  const run = load("zip.js");
+  const json = JSON.stringify({ app: "pixel-days", games: Array.from({ length: 200 }, (_, i) => ({ t: "Jeu " + i })) });
+  const file = makeZip([{ name: "data.json", data: json, deflate: true }, { name: "covers/15/1.webp", data: "RIFFwebp" }]);
+  const Zip = run("Zip"), zip = await Zip.open(file);
+  assert.equal(await Zip.text(zip, "data.json"), json);
+  const cover = await Zip.blob(zip, zip.entries.get("covers/15/1.webp"), "image/webp");
+  assert.equal(await cover.text(), "RIFFwebp");
+  await assert.rejects(Zip.open(new Blob(["pas un zip du tout, vraiment pas"])), /pas un zip/);
+});
+
+/* ------------------------------------------------------------------ données */
+const PACK = {
+  app: "pixel-days", version: 1, preferred: "EU",
+  platforms: [
+    { id: 100153, name: "Super Nintendo (PAL)", moby: "SNES" },
+    { id: 100151, name: "Super Famicom (JAP)", moby: "SNES" },
+    { id: 9, name: "Saturn", moby: "SEGA Saturn" },
+  ],
+  games: [
+    { p: 100153, g: 7, t: "Mega Man X", w: { region: "EU", priority: 1 } },
+    { p: 100151, g: -8, t: "Rockman X", fa: 7, w: { region: "JP" } },   // même jeu, autre numéro : réuni par fa
+    { p: 100151, g: 12, t: "Final Fantasy VII" },
+    { p: 9, g: 3, t: "Panzer Dragoon", r: ["JP", "EU"], w: { region: "JP", condition: "complet" } },
+  ],
+};
+function withPack() {
+  const run = load("core.js", "data.js");
+  run("S").edits = new Map();
+  run("setPack")(structuredClone(PACK));
+  return run;
+}
+
+test("recherche : chiffres romains, accents et & ramenés à une forme simple", () => {
+  const run = load("core.js", "data.js");
+  assert.equal(run("norm")("Final Fantasy VII"), "final fantasy 7");
+  assert.equal(run("norm")("Pokémon Rouge & Bleu"), "pokemon rouge and bleu");
+});
+
+test("les éditions d'un même jeu sont réunies grâce à la clé du PC", () => {
+  const run = withPack(), S = run("S");
+  const mmx = S.byKey.get("100153/7"), rockman = S.byKey.get("100151/-8");
+  assert.equal(mmx.f, rockman.f);
+  assert.equal(run("familyOf")(mmx).length, 2);
+  assert.notEqual(S.byKey.get("100151/12").f, mmx.f);
+});
+
+test("console d'une seule région : l'édition est celle de la console", () => {
+  const run = withPack(), S = run("S"), wantRegion = run("wantRegion");
+  const g = S.byKey.get("100153/7");
+  assert.equal(wantRegion(g, { region: "JP" }), "EU");          // ancien choix JAP sur une SNES PAL : ignoré
+  assert.equal(wantRegion(S.byKey.get("9/3"), { region: "JP" }), "JP");   // Saturn : le choix reste libre
+});
+
+test("je n'en veux plus : hors de ma liste, puis exporté comme retiré", () => {
+  const run = withPack(), S = run("S");
+  const g = S.byKey.get("9/3");
+  S.edits.set(g.k, { p: 9, g: 3, title: g.t, priority: 1, removed: 1, changed_at: 5 });
+  assert.equal(run("wishOf")(g), null);
+  const items = run("exportPayload")().items;
+  assert.deepEqual(JSON.parse(JSON.stringify(items)), [{ p: 9, g: 3, title: "Panzer Dragoon", removed: 1 }]);
+  // Je le veux de nouveau : il revient tel que dans le pack, sans « ajouté au salon »
+  Object.assign(S.edits.get(g.k), run("wantAgain")(g));
+  assert.equal(run("wishOf")(g).condition, "complet");
+  assert.equal(run("exportPayload")().items[0].removed, undefined);
+});
+
+test("changements pas encore exportés", () => {
+  const run = withPack(), S = run("S");
+  S.edits.set("9/3", { p: 9, g: 3, bought: 1, changed_at: 100 });
+  S.offers.push({ p: 9, g: 3, price: 20, at: 200 }, { p: 9, g: 3, price: 25, at: 50, fromPack: true });
+  assert.equal(run("unsavedCount")(), 2);
+  S.settings.exported_at = 150;
+  assert.equal(run("unsavedCount")(), 1);
+});
+
+test("pack refusé s'il n'est pas un pack Pixel Days ou s'il est plus récent que l'appli", () => {
+  const check = load("core.js", "data.js")("checkPack");
+  assert.doesNotThrow(() => check({ app: "pixel-days", version: 1 }));
+  assert.throws(() => check({ app: "autre" }), /pas un pack/);
+  assert.throws(() => check({ app: "pixel-days", version: 2 }), /plus récent/);
+});

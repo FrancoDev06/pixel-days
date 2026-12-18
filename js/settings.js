@@ -10,11 +10,16 @@ async function renderSettings() {
   $("#set-budget").value = S.settings.budget ?? "";
   $("#set-wake").checked = !!S.settings.wake;
   const n = S.edits.size, bought = purchases().length, offers = S.offers.filter((o) => !o.fromPack).length;
-  $("#sync-info").textContent = n || offers ? `${n} jeu${n > 1 ? "x" : ""} modifié${n > 1 ? "s" : ""} (dont ${bought} achat${bought > 1 ? "s" : ""}), ${offers} offre${offers > 1 ? "s" : ""} à renvoyer au PC.`
-    : "Rien à renvoyer pour l'instant.";
+  const un = unsavedCount(), at = S.settings.exported_at;
+  $("#sync-info").innerHTML = (n || offers ? `${n} jeu${n > 1 ? "x" : ""} modifié${n > 1 ? "s" : ""} (dont ${bought} achat${bought > 1 ? "s" : ""}), ${offers} offre${offers > 1 ? "s" : ""} à renvoyer au PC.`
+    : "Rien à renvoyer pour l'instant.")
+    + (at ? `<br>Dernier export : ${new Date(at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.` : "")
+    + (un ? `<br><b class="near">${un} changement${un > 1 ? "s" : ""} pas encore exporté${un > 1 ? "s" : ""}</b> : exporte de temps en temps pendant le salon, un téléphone perdu ne perd alors rien.` : "");
   if (navigator.storage?.estimate) {
     const { usage, quota } = await navigator.storage.estimate();
-    $("#storage").textContent = `Stockage utilisé : ${(usage / 1e6).toFixed(0)} Mo sur ${(quota / 1e9).toFixed(1)} Go disponibles`;
+    const kept = await navigator.storage.persisted?.();
+    $("#storage").textContent = `Stockage utilisé : ${(usage / 1e6).toFixed(0)} Mo sur ${(quota / 1e9).toFixed(1)} Go disponibles`
+      + (kept === false ? " · stockage non protégé : Android peut l'effacer s'il manque de place (installe l'appli sur l'écran d'accueil)" : "");
   }
 }
 
@@ -56,12 +61,30 @@ $("#set-wake").addEventListener("change", async (e) => {
 document.addEventListener("visibilitychange", applyWake);
 
 /* ------------------------------------------------------------------ export */
-$("#export").addEventListener("click", () => {
+// Partage Android (Drive, mail, Quick Share…) : Chrome refuse les .json, le même contenu part alors en .txt
+// (MobyVault accepte les deux). Sans partage possible : téléchargement dans le dossier Téléchargements.
+function shareableFile(name, text) {
+  if (!navigator.canShare) return null;
+  for (const [ext, type] of [["json", "application/json"], ["txt", "text/plain"]]) {
+    const f = new File([text], `${name}.${ext}`, { type });
+    if (navigator.canShare({ files: [f] })) return f;
+  }
+  return null;
+}
+$("#export").addEventListener("click", async () => {
   const payload = exportPayload();
-  const d = new Date().toISOString().slice(0, 10);
-  download(`pixeldays-achats-${d}.json`, JSON.stringify(payload, null, 1));
-  saveSettings({ exported_at: Date.now() / 1000 });
+  const name = `pixeldays-achats-${new Date().toISOString().slice(0, 10)}`, text = JSON.stringify(payload, null, 1);
+  const file = shareableFile(name, text);
+  if (file) {
+    try { await navigator.share({ files: [file], title: "Achats Pixel Days" }); }
+    catch (e) {
+      if (e.name === "AbortError") return toast("Export annulé : rien n'a été envoyé", { error: true });
+      download(name + ".json", text);
+    }
+  } else download(name + ".json", text);
+  await saveSettings({ exported_at: Date.now() / 1000 });
   toast(`${payload.items.length} jeu(x) et ${payload.offers.length} offre(s) exportés`);
+  refreshAll();
 });
 $("#clear-edits").addEventListener("click", async (e) => {
   if (!confirmTap(e.currentTarget, "Appuie à nouveau : tes modifications seront effacées du téléphone")) return;

@@ -27,8 +27,11 @@ function stopScan() {
   SC.stream?.getTracks().forEach((t) => t.stop());
   SC.stream = null;
 }
+// Fiche ou mode vendeur ouvert par-dessus : la caméra reste prête mais ne lit plus (pas de fiche sur la fiche, batterie)
+const scanPaused = () => !$("#sheet").hidden || !$("#seller").hidden;
 async function loop() {
   if (!SC.stream) return;
+  if (scanPaused()) { SC.timer = setTimeout(loop, 400); return; }
   try {
     const codes = await SC.detector.detect($("#scan-video"));
     if (codes.length && codes[0].rawValue !== SC.last) {

@@ -97,7 +97,7 @@ function renderSheet() {
       html += `<div class="sh-sec form-box">
         <label class="field"><span>Prix payé</span><input class="big" id="buy-price" inputmode="decimal" placeholder="€" value="${bp.price_paid ?? (best ? best.price : "")}"></label>
         ${segHtml("bought_condition", COND, bp.bought_condition || wantCond(w))}
-        ${segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
+        ${platRegion(g.p) ? "" : segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
         <div class="two">
           <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? best?.stand ?? S.settings.lastStand ?? "")}"></label>
           <label class="field"><span>Note</span><input id="buy-note" value="${esc(bp.note ?? "")}" placeholder="facultatif"></label>
@@ -121,9 +121,10 @@ function renderSheet() {
     html += `<div class="sh-sec"><span class="eyebrow">Priorité</span>${segHtml("priority", PRIO, prioOf(w))}</div>
       <div class="sh-sec"><span class="eyebrow">Ce que je cherche</span>
         ${segHtml("condition", COND, wantCond(w))}
-        ${segHtml("region", REGION, wantRegion(g, w))}
+        ${platRegion(g.p) ? "" : segHtml("region", REGION, wantRegion(g, w))}
         <label class="field"><span>Mon prix max</span><input data-f="price_max" inputmode="decimal" value="${w.price_max ?? ""}" placeholder="—"></label>
       </div>`;
+    if (!w.bought) html += `<div class="sh-sec"><button class="btn ghost block" data-act="remove">✕ Je n'en veux plus</button></div>`;
   }
 
   html += `<div class="sh-sec"><span class="eyebrow">Prix</span>${priceTable(g, w)}</div>`;
@@ -165,8 +166,9 @@ $("#sheet").addEventListener("click", async (e) => {
   }
   if (act === "seller") openSeller(g);
   if (act === "assoc") { await learnCode(S.lastCode, g); toast(`Code ${S.lastCode} associé à ${g.t}`); S.lastCode = null; renderSheet(); }
-  if (act === "add") await editGame(g, { added: true, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) }, "Ajouté à ta liste");
-  if (act === "buy-now") { await editGame(g, { added: true, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) }); SH.open = "buy"; renderSheet(); $("#buy-price")?.focus(); }
+  if (act === "add") await editGame(g, wantAgain(g), "Ajouté à ta liste");
+  if (act === "buy-now") { await editGame(g, wantAgain(g)); SH.open = "buy"; renderSheet(); $("#buy-price")?.focus(); }
+  if (act === "remove") await editGame(g, { removed: 1 }, `${g.t} retiré de ta liste`);
   if (act === "offer") {
     const price = num($("#of-price").value), stand = $("#of-stand").value.trim();
     if (price == null) return toast("Tape le prix demandé", { error: true });
@@ -200,7 +202,7 @@ async function buy(g, values) {
     bought: 1, bought_at: SH.buying && w?.bought_at ? w.bought_at : Date.now() / 1000,
     bought_condition: SH.buy.bought_condition || wantCond(w), bought_region: SH.buy.bought_region || wantRegion(g, w), ...values,
   };
-  if (!w) Object.assign(changes, { added: true, tag: EVENT });
+  if (!w) Object.assign(changes, wantAgain(g));
   if (values.stand) await saveSettings({ lastStand: values.stand });
   SH.buying = false;
   SH.open = null;

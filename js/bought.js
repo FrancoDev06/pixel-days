@@ -13,6 +13,9 @@ function renderBudget() {
   const nb = $("#nav-bought");
   nb.hidden = !list.length;
   nb.textContent = list.length;
+  const un = unsavedCount(), nu = $("#nav-unsaved");
+  nu.hidden = !un;
+  nu.textContent = un;
   return { list, spent, budget };
 }
 
