@@ -163,11 +163,8 @@ async function triAct(act) {
     } else if (TR.mode === "add") {
       // « Pas pour moi » : toutes les éditions écartées, comme « Pas pour l'instant » sur le PC
       if (act === "no") for (const g of fam) step.edits.push([g, await putEdit(g, { skipped: 1 })]);
-      else {
-        const g = triLead(fam);
-        for (const x of fam) if (x !== g && S.edits.get(x.k)?.skipped) step.edits.push([x, await putEdit(x, { skipped: null })]);
-        step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: +act, skipped: null })]);
-      }
+      // Je le veux : toutes ses éditions (JAP, US, PAL…), comme dans la wishlist du PC ; la liste n'en montre qu'une ligne
+      else for (const g of fam.filter((x) => !wishOf(x)?.bought)) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: +act, skipped: null })]);
     } else {
       const changes = act === "no" ? { removed: 1, skipped: 1 } : { priority: +act };
       for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, changes)]);
