@@ -1,7 +1,7 @@
 "use strict";
 // Hors ligne : l'appli est mise en cache à l'installation et toujours servie depuis le cache. À chaque ouverture avec du
 // réseau, checkUpdate() recharge tous les fichiers d'un coup si l'un a changé, puis la page propose « Recharger ».
-const VERSION = "pixel-days-v3";
+const VERSION = "pixel-days-v4";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
   "js/core.js", "js/db.js", "js/zip.js", "js/data.js", "js/covers.js", "js/list.js", "js/sheet.js",
@@ -9,7 +9,7 @@ const SHELL = [
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swapfamily=JetBrains+Mono:wght@500;700family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swapfamily=Pixelify+Sans:wght@500;600;700family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swapfamily=Silkscreenfamily=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swapfamily=Space+Grotesk:wght@500;600;700family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;600;700&display=swapdisplay=swap";
 
 // Polices Google : la feuille et ses fichiers, pour un affichage identique sans réseau (facultatif si hors ligne)
 async function cacheFonts(cache) {
