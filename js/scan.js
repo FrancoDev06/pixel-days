@@ -80,7 +80,9 @@ function onCode(code) {
   S.lastCode = code;
   res.innerHTML = `<div class="card"><p>Code <b>${esc(code)}</b> inconnu.</p>
     <p class="muted small">Cherche le jeu : l'appli associera ce code au jeu que tu touches.</p>
-    <button class="btn primary block" data-act="assoc-start" data-code="${esc(code)}">⌕ Choisir le jeu</button></div>`;
+    <button class="btn primary block" data-act="assoc-start" data-code="${esc(code)}">⌕ Choisir le jeu</button>
+    <a class="btn block web-code" href="https://www.google.com/search?q=${encodeURIComponent(code)}" target="_blank" rel="noopener">🌐 Chercher ce code sur le web</a>
+    ${navigator.onLine ? "" : `<p class="muted small">Pas de réseau pour l'instant : la recherche web s'ouvrira quand il reviendra.</p>`}</div>`;
 }
 
 // Bandeau sur l'image de la caméra : la réponse en grand, lisible d'un coup d'œil

@@ -771,3 +771,6 @@ h2.sec { font: 600 18px var(--pixel); }
   .budget { min-width: 92px; }
   .b-line small { display: none; }
 }
+
+/* Code inconnu : recherche web du code */
+.web-code { margin-top: 8px; justify-content: center; text-decoration: none; color: inherit; }
