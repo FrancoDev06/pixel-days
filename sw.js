@@ -1,11 +1,11 @@
 "use strict";
 // Hors ligne : l'appli est mise en cache à l'installation et toujours servie depuis le cache. À chaque ouverture avec du
 // réseau, checkUpdate() recharge tous les fichiers d'un coup si l'un a changé, puis la page propose « Recharger ».
-const VERSION = "pixel-days-v4";
+const VERSION = "pixel-days-v5";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
   "js/core.js", "js/db.js", "js/zip.js", "js/data.js", "js/covers.js", "js/list.js", "js/sheet.js",
-  "js/scan.js", "js/bought.js", "js/recap.js", "js/tri.js", "js/settings.js", "js/main.js",
+  "js/scan.js", "js/bought.js", "js/recap.js", "js/tri.js", "js/stand.js", "js/settings.js", "js/main.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 

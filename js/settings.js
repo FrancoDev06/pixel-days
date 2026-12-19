@@ -97,7 +97,8 @@ function shareableFile(name, text) {
   }
   return null;
 }
-$("#export").addEventListener("click", async () => {
+$("#export").addEventListener("click", () => exportPurchases());
+async function exportPurchases() {
   const payload = exportPayload();
   const name = `pixeldays-achats-${new Date().toISOString().slice(0, 10)}`, text = JSON.stringify(payload, null, 1);
   const file = shareableFile(name, text);
@@ -111,7 +112,19 @@ $("#export").addEventListener("click", async () => {
   await saveSettings({ exported_at: Date.now() / 1000 });
   toast(`${payload.items.length} jeu(x) et ${payload.offers.length} offre(s) exportés`);
   refreshAll();
-});
+}
+
+/* ------------------------------------------------------------------ rappel d'export */
+// Changements pas sauvegardés depuis 2 h ou plus : rappel avec un bouton « Exporter » (au plus toutes les 30 min,
+// jamais par-dessus un message en cours, qui peut porter un « Annuler »)
+let remindedAt = 0;
+function remindExport() {
+  const h = exportDue();
+  if (!h || Date.now() - remindedAt < 30 * 60000 || !$("#toast").hidden || document.visibilityState !== "visible") return;
+  remindedAt = Date.now();
+  const n = unsavedCount();
+  toast(`⚠ ${n} changement${n > 1 ? "s" : ""} pas sauvegardé${n > 1 ? "s" : ""} depuis ${h} h`, { undo: exportPurchases, label: "Exporter", duration: 12000 });
+}
 $("#clear-edits").addEventListener("click", async (e) => {
   if (!confirmTap(e.currentTarget, "Appuie à nouveau : tes modifications seront effacées du téléphone")) return;
   await Promise.all([DB.clear("edits"), DB.clear("offers")]);

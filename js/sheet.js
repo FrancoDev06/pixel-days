@@ -3,12 +3,28 @@
 
 let SH = null;   // { g, buying }
 
+// opts.open : « buy » ou « offer » pour ouvrir directement le formulaire (bandeau du scanner, mode stand)
 function openSheet(g, opts = {}) {
-  SH = { g, buying: !!opts.buying, open: opts.buying ? "buy" : null };
+  SH = { g, buying: !!opts.buying, open: opts.open || (opts.buying ? "buy" : null) };
   renderSheet();
   $("#sheet").hidden = false;
   $("#sheet .sheet-panel").scrollTop = 0;
   history.pushState({ sheet: true }, "");
+  if (SH.open) $(SH.open === "buy" ? "#buy-price" : "#of-price")?.scrollIntoView({ block: "center" });
+}
+
+// Prix en un appui : les prix de ce jeu (offre vue, mon max, cote), puis des montants ronds ; remplit le champ
+function quickPricesHtml(g, w, target) {
+  const { named, round } = quickPrices(g, w);
+  return `<div class="qp" data-for="${target}">${named.map((x) => `<button type="button" data-qp="${x.v}">${euro(x.v)}<small>${x.l}</small></button>`).join("")}${
+    round.map((v) => `<button type="button" data-qp="${v}">${v} €</button>`).join("")}</div>`;
+}
+// Prix à proposer au vendeur, sous la cote
+function haggleHtml(g, w) {
+  const h = haggle(g, w);
+  if (!h) return "";
+  if (h.fine) return `<p class="haggle good">✓ Le prix vu (${euro(h.asked)}) est déjà bon : pas besoin de négocier.</p>`;
+  return `<p class="haggle">💬 Propose <b>${euro(h.open)}</b>, monte jusqu'à <b>${euro(h.top)}</b> <small>(${h.topSrc === "max" ? "ton max" : "la cote"})</small></p>`;
 }
 function closeSheet(fromHistory) {
   if ($("#sheet").hidden) return;
@@ -90,6 +106,7 @@ function renderSheet() {
         <div><span class="eyebrow">Mon max</span><strong class="max">${w.price_max != null ? euro(w.price_max) : "—"}</strong><small>${w.price_max != null ? "" : "à fixer plus bas"}</small></div>
         ${best ? `<div><span class="eyebrow">Vu à</span><strong class="${cls}">${euro(best.price)}</strong><small>${best.stand ? "stand " + esc(best.stand) : "offre notée"}</small></div>` : ""}
       </div>
+      ${haggleHtml(g, w)}
       <div class="two">
         <button class="btn ok big-act ${SH.open === "buy" ? "on" : ""}" data-act="open-buy">✓ ${SH.buying && w.bought ? "Modifier l'achat" : "Je l'achète"}</button>
         <button class="btn big-act ${SH.open === "offer" ? "on" : ""}" data-act="open-offer">€ Noter une offre</button>
@@ -98,10 +115,11 @@ function renderSheet() {
       const bp = SH.buying ? w : {};
       html += `<div class="sh-sec form-box">
         <label class="field"><span>Prix payé</span><input class="big" id="buy-price" inputmode="decimal" placeholder="€" value="${bp.price_paid ?? (best ? best.price : "")}"></label>
+        ${quickPricesHtml(g, w, "buy-price")}
         <div class="cib-box">${cibHtml()}</div>
         ${platRegion(g.p) ? "" : segHtml("bought_region", REGION, bp.bought_region || wantRegion(g, w))}
         <div class="two">
-          <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? best?.stand ?? S.settings.lastStand ?? "")}"></label>
+          <label class="field"><span>Stand</span><input id="buy-stand" value="${esc(bp.stand ?? (S.settings.stand || best?.stand || S.settings.lastStand || ""))}"></label>
           <label class="field"><span>Note</span><input id="buy-note" value="${esc(bp.note ?? "")}" placeholder="facultatif"></label>
         </div>
         <button class="btn ok block" data-act="buy">✓ Valider l'achat</button>
@@ -114,8 +132,9 @@ function renderSheet() {
           <button class="btn" data-act="buy-offer" data-i="${i}">Acheté</button><button class="icon-btn" data-act="del-offer" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join("")}
         ${SH.open === "offer" ? `<div class="form-box"><div class="two">
           <label class="field"><span>Prix demandé</span><input id="of-price" inputmode="decimal" placeholder="€"></label>
-          <label class="field"><span>Stand</span><input id="of-stand" placeholder="ex. B12" value="${esc(S.settings.lastStand || "")}"></label>
+          <label class="field"><span>Stand</span><input id="of-stand" placeholder="ex. B12" value="${esc(standOrLast())}"></label>
         </div>
+        ${quickPricesHtml(g, w, "of-price")}
         <p class="legend" id="of-hint">Vert : sous mon prix max · orange : jusqu'à 15 % au-dessus · rouge : trop cher.</p>
         <button class="btn block" data-act="offer">＋ Noter l'offre</button></div>` : ""}
       </div>`;
@@ -165,6 +184,15 @@ $("#sheet").addEventListener("click", async (e) => {
     if (field.startsWith("bought_")) { SH.buy[field] = segBtn.dataset.v; return; }
     const v = field === "priority" ? +segBtn.dataset.v : segBtn.dataset.v;
     await editGame(g, { [field]: v });
+    return;
+  }
+  const qp = e.target.closest("[data-qp]");
+  if (qp) {
+    const input = $("#" + qp.parentElement.dataset.for);
+    input.value = String(qp.dataset.qp).replace(".", ",");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    $$("button", qp.parentElement).forEach((b) => b.classList.toggle("on", b === qp));
+    if (navigator.vibrate) navigator.vibrate(10);
     return;
   }
   const cib = e.target.closest("[data-cib]");
@@ -251,7 +279,7 @@ $("#sheet").addEventListener("input", (e) => {
   e.target.className = cls;
   const w = wishOf(SH.g), limit = w?.price_max ?? refPrice(SH.g, w)?.v;
   $("#of-hint").innerHTML = p == null || limit == null ? "Vert : sous mon prix max · orange : jusqu'à 15 % au-dessus · rouge : trop cher."
-    : `<span class="${cls}">${p <= limit ? `${euro(limit - p)} sous` : `${euro(p - limit)} au-dessus de`} ${w?.price_max != null ? "mon prix max" : "la référence"} (${euro(limit)})</span>`;
+    : `<span class="${cls}">${p === limit ? "pile à" : p < limit ? `${euro(limit - p)} sous` : `${euro(p - limit)} au-dessus de`} ${w?.price_max != null ? "mon prix max" : "la référence"} (${euro(limit)})</span>`;
 });
 window.addEventListener("popstate", () => { closeSheet(true); closeSeller(true); });
 

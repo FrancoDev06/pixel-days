@@ -22,6 +22,7 @@ document.addEventListener("click", (e) => {
 // Après une modification : vue courante, fiche ouverte et budget
 function refreshAll() {
   renderBudget();
+  renderStand();
   if (S.view === "list") {
     const y = window.scrollY, shown = L.shown;
     renderList();
@@ -50,6 +51,14 @@ function refreshAll() {
   $("#event").textContent = S.pack?.event?.replace("Pixel Days ", "") || "2027";
   restoreListPrefs();
   renderBudget();
+  renderStand();
   applyWake();
-  show(S.pack ? "list" : "settings");
+  // Raccourcis de l'icône (appui long) : ?go=scan ou ?go=search
+  const go = new URLSearchParams(location.search).get("go");
+  if (go) history.replaceState(null, "", location.pathname);
+  show(!S.pack ? "settings" : go === "scan" || go === "search" ? go : "list");
+  // Rappel d'export : au démarrage, au retour dans l'appli, et toutes les 10 min
+  setTimeout(remindExport, 4000);
+  setInterval(remindExport, 10 * 60000);
+  document.addEventListener("visibilitychange", () => setTimeout(remindExport, 1500));
 })();

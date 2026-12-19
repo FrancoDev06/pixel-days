@@ -225,3 +225,73 @@ test("vidéo du jeu : recherche YouTube avec le titre et la console", () => {
   const url = run("videoUrl")(S.byKey.get("100151/-8"));
   assert.equal(url, "https://www.youtube.com/results?search_query=Rockman%20X%20Super%20Nintendo%20gameplay");
 });
+
+/* ------------------------------------------------------------------ au stand */
+test("titres : une seule passe donne la même recherche et le même tri qu'avant", () => {
+  const run = load("core.js", "data.js");
+  const keys = run("titleKeys");
+  assert.deepEqual([...keys("Final Fantasy VII")], ["final fantasy 7", "final fantasy vii"]);
+  assert.deepEqual([...keys("Pokémon Rouge & Bleu")], ["pokemon rouge and bleu", "pokemon rouge bleu"]);
+  assert.deepEqual([...keys("X-Men")], ["10 men", "x men"]);
+  assert.deepEqual([...keys("")], ["", ""]);
+});
+
+test("lot : le total réparti selon la cote, au centime près", () => {
+  const run = withPack(), S = run("S");
+  S.byKey.get("100153/7").e = { EU: { loose: [30, 4, 0] } };   // Mega Man X : cote 30 €
+  S.byKey.get("9/3").e = { JP: { complet: [10, 2, 0] } };       // Panzer Dragoon : cote 10 €
+  const split = run("splitLot");
+  const parts = split([S.byKey.get("100153/7"), S.byKey.get("9/3")], 20);
+  assert.deepEqual([...parts], [15, 5]);
+  // Sans cote : la moyenne des autres ; la somme est toujours le total
+  const three = split([S.byKey.get("100153/7"), S.byKey.get("9/3"), S.byKey.get("100151/12")], 10);
+  assert.equal(Math.round(three.reduce((a, b) => a + b, 0) * 100), 1000);
+  assert.ok(three[0] > three[1]);
+});
+
+test("prix à proposer : sous la cote, plafonné à mon max, et rien à négocier si l'offre est déjà bonne", () => {
+  const run = withPack(), S = run("S");
+  const g = S.byKey.get("100153/7");
+  g.e = { EU: { loose: [40, 4, 0] } };
+  assert.deepEqual({ ...run("haggle")(g) }, { open: 30, top: 40, topSrc: "cote", asked: null, fine: false });
+  S.edits.set(g.k, { p: g.p, g: g.g, price_max: 25 });
+  const h = run("haggle")(g);
+  assert.equal(h.open, 18);
+  assert.equal(h.top, 25);
+  assert.equal(h.topSrc, "max");
+  S.offers.push({ p: g.p, g: g.g, price: 12, at: 1 });
+  assert.equal(run("haggle")(g).fine, true);
+  assert.equal(run("haggle")(S.byKey.get("100151/12")), null);   // aucun repère
+});
+
+test("prix en un appui : offre vue, max, cote, puis des montants ronds autour", () => {
+  const run = withPack(), S = run("S");
+  const g = S.byKey.get("100153/7");
+  g.e = { EU: { loose: [38.4, 4, 0] } };
+  S.edits.set(g.k, { p: g.p, g: g.g, price_max: 30 });
+  S.offers.push({ p: g.p, g: g.g, price: 35, at: 1 });
+  const { named, round } = run("quickPrices")(g);
+  assert.deepEqual([...named.map((x) => `${x.l} ${x.v}`)], ["vu 35", "max 30", "cote 38"]);
+  assert.equal(round.length, 6);
+  assert.ok(round.includes(25) && round.includes(40) && !round.includes(30));
+});
+
+test("mode stand : offres et achats du stand, stands récents", () => {
+  const run = withPack(), S = run("S");
+  S.offers.push({ p: 9, g: 3, price: 20, stand: "b12", at: 10 }, { p: 100153, g: 7, price: 50, stand: "C3", at: 20 });
+  S.edits.set("100151/12", { p: 100151, g: 12, bought: 1, bought_at: 30, price_paid: 8, stand: "B12", changed_at: 30 });
+  const act = run("standActivity")("B12");
+  assert.deepEqual([...act.offers.map((x) => x.g.t)], ["Panzer Dragoon"]);
+  assert.deepEqual([...act.bought.map((x) => x.g.t)], ["Final Fantasy VII"]);
+  assert.deepEqual([...run("recentStands")()], ["B12", "C3"]);
+});
+
+test("rappel d'export : seulement après 2 h de changements pas sauvegardés", () => {
+  const run = withPack(), S = run("S");
+  assert.equal(run("exportDue")(10000), 0);
+  S.edits.set("9/3", { p: 9, g: 3, bought: 1, changed_at: 1000 });
+  assert.equal(run("exportDue")(1000 + 3600), 0);
+  assert.equal(run("exportDue")(1000 + 3 * 3600), 3);
+  S.settings.exported_at = 2000;
+  assert.equal(run("exportDue")(1000 + 3 * 3600), 0);
+});

@@ -84,14 +84,25 @@ function onCode(code) {
 }
 
 // Bandeau sur l'image de la caméra : la réponse en grand, lisible d'un coup d'œil
+// En rafale, un jeu recherché : « Je l'achète » et « Offre » directement sur le bandeau, sans passer par la liste
 function flash(st, g) {
   const el = $("#scan-flash");
+  const acts = burst() && st.k === "want" ? quickActsHtml((st.wanted || g).k, true) : "";
   el.className = "scan-flash st-" + st.k;
-  el.innerHTML = `<b>${ST_TEXT[st.k]}</b>${g ? `<span>${esc(g.t)}</span>` : ""}`;
+  el.innerHTML = `<b>${ST_TEXT[st.k]}</b>${g ? `<span>${esc(g.t)}</span>` : ""}${acts}`;
   el.hidden = false;
   clearTimeout(SC.flashTimer);
-  SC.flashTimer = setTimeout(() => (el.hidden = true), 1800);
+  SC.flashTimer = setTimeout(() => (el.hidden = true), acts ? 5000 : 1800);
 }
+const quickActsHtml = (k, big) => `<span class="q-acts${big ? " big" : ""}">
+  <button class="btn ok" data-act="quick-buy" data-k="${k}">✓${big ? " Je l'achète" : ""}</button>
+  <button class="btn" data-act="quick-offer" data-k="${k}">€${big ? " Offre" : ""}</button></span>`;
+$("#scan-flash").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]");
+  if (!a) return;
+  $("#scan-flash").hidden = true;
+  openSheet(S.byKey.get(a.dataset.k), { open: a.dataset.act === "quick-buy" ? "buy" : "offer" });
+});
 
 function statusPill(st) {
   const extra = st.k === "own" && st.wanted ? ` · ${REGION[wantRegion(st.wanted, wishOf(st.wanted))] || ""} recherché` : "";
@@ -114,14 +125,16 @@ function renderBatch() {
     n[st.k === "today" ? "own" : st.k]++;
     const price = st.k === "want" ? (w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ref ? `<span class="ref">${euro(ref.v)}</span>` : "")
       : best ? `<span class="ref">${euro(best.price)}</span>` : "";
-    return `<button class="b-item st-${st.k}" data-k="${(st.wanted || g).k}">${coverHtml(g)}
+    const k = (st.wanted || g).k;
+    return `<div class="b-item st-${st.k}" data-k="${k}" role="button" tabindex="0">${coverHtml(g)}
       <span class="g-main"><span class="g-title">${esc(g.t)}</span><span class="g-meta"><span class="con">${esc(consoleName(g))}</span></span>${statusPill(st)}</span>
-      <span class="g-prices">${price}</span></button>`;
+      <span class="g-prices">${price}${st.k === "want" ? quickActsHtml(k) : ""}</span></div>`;
   }).join("");
   $("#batch-list").innerHTML = html;
   $("#batch-sum").innerHTML = [n.want && `<b class="good">${n.want} recherché${n.want > 1 ? "s" : ""}</b>`,
     n.own && `${n.own} déjà à toi`, n.no && `${n.no} pas recherché${n.no > 1 ? "s" : ""}`, n.unknown && `${n.unknown} inconnu${n.unknown > 1 ? "s" : ""}`]
     .filter(Boolean).join(" · ");
+  $("#batch-lot").hidden = lotCandidates().length < 2;
   watchCovers($("#batch-list"));
 }
 
@@ -138,6 +151,13 @@ $("#scan-mode").addEventListener("click", async (e) => {
   if (SC.stream) scanHint();
 });
 $("#batch-clear").addEventListener("click", () => { SC.batch = []; SC.last = null; renderBatch(); });
+// Lot : les boîtes de la rafale pas encore à moi (recherchées d'abord, cochées d'office)
+function lotCandidates() {
+  return SC.batch.map(({ code }) => gameOfCode(code)).filter(Boolean).map((g) => ({ g: statusOf(g).wanted || g, st: statusOf(g) }))
+    .filter(({ g, st }, i, all) => (st.k === "want" || st.k === "no") && all.findIndex((x) => x.g === g) === i)
+    .map(({ g, st }) => ({ g, on: st.k === "want" }));
+}
+$("#batch-lot").addEventListener("click", () => openLot(lotCandidates()));
 
 // Mode association : le prochain jeu touché dans la liste reçoit le code
 function startAssoc(code) {
@@ -161,6 +181,8 @@ for (const id of ["#scan-result", "#batch-list"]) {
   $(id).addEventListener("click", (e) => {
     const a = e.target.closest("[data-act='assoc-start']");
     if (a) return startAssoc(a.dataset.code);
+    const q = e.target.closest("[data-act^='quick-']");
+    if (q) return openSheet(S.byKey.get(q.dataset.k), { open: q.dataset.act === "quick-buy" ? "buy" : "offer" });
     const b = e.target.closest("[data-k]");
     if (b) openSheet(S.byKey.get(b.dataset.k));
   });

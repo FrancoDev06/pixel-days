@@ -19,6 +19,7 @@
     <div class="logo"><svg viewBox="0 0 16 16"><path d="M3 3h3v1h1v1h2V4h1V3h3v1h1v4h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4V9H3V8H2V4h1z"/></svg></div>
     <div class="brand-txt"><strong>Pixel Days</strong><span id="event">2027</span></div>
   </div>
+  <button class="stand-chip" id="stand-chip" title="Stand où je suis"><span aria-hidden="true">📍</span><b id="stand-name">Stand</b></button>
   <button class="budget" id="budget" title="Budget">
     <span class="b-line"><b id="b-spent">0 €</b><small id="b-left"></small></span>
     <span class="mini-bar"><span id="b-bar"></span></span>
@@ -32,6 +33,7 @@
       <span>Code <b id="assoc-code"></b> : touche le jeu correspondant</span>
       <button class="icon-btn" id="assoc-cancel" aria-label="Annuler">✕</button>
     </div>
+    <div class="stand-card" id="stand-card" hidden></div>
     <div class="plan" id="plan" hidden></div>
     <div class="toolbar">
       <button class="tool main" id="f-plat"><small>Console</small><span id="f-plat-name">Toutes</span></button>
@@ -81,7 +83,7 @@
     </div>
     <div class="scan-result" id="scan-result"></div>
     <div class="batch" id="scan-batch" hidden>
-      <div class="batch-head"><span id="batch-sum"></span><button class="btn ghost" id="batch-clear">Vider</button></div>
+      <div class="batch-head"><span id="batch-sum"></span><button class="btn" id="batch-lot" hidden>Acheter en lot</button><button class="btn ghost" id="batch-clear">Vider</button></div>
       <div class="games" id="batch-list"></div>
     </div>
   </section>
@@ -172,6 +174,15 @@
   </div>
 </div>
 
+<!-- Stand où je suis, achat en lot -->
+<div class="sheet" id="tool" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true">
+    <div class="sheet-grip" data-close></div>
+    <div id="tool-body"></div>
+  </div>
+</div>
+
 <!-- Mode vendeur -->
 <div class="seller" id="seller" hidden></div>
 <!-- Bilan du salon : image à garder ou partager -->
@@ -227,6 +238,7 @@
 <script src="js/bought.js"></script>
 <script src="js/recap.js"></script>
 <script src="js/tri.js"></script>
+<script src="js/stand.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/main.js"></script>
 </body>

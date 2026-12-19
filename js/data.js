@@ -21,9 +21,8 @@ function setPack(pack) {
   for (const g of S.games) {
     g.k = keyOf(g.p, g.g);
     if (typeof g.s === "number") g.skip = g.s;   // « s » du pack : écarté sur le PC (« Pas pour l'instant ») ; g.s devient l'ordre A–Z
-    g.n = norm(g.t);
+    [g.n, g.s] = titleKeys(g.t);
     g.nc = g.n.replace(/ /g, "");
-    g.s = sortKey(g.t);
     g.ni = g.n.split(" ").map((w) => w[0]).join("");   // initiales : « ff » trouve « final fantasy »
     g.starts = new Set();
     for (let i = 0, pos = 0, words = g.n.split(" "); i < words.length; pos += words[i++].length) g.starts.add(pos);
@@ -54,14 +53,23 @@ function setPack(pack) {
 
 // Chiffres romains en chiffres (« Final Fantasy VII » = « final fantasy 7 », donc « ff7 » le trouve)
 const ROMAN = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15 };
-function norm(t) {
-  return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
-    .replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()
-    .split(" ").map((w) => ROMAN[w] || w).join(" ");
+// Une seule passe par titre au chargement (33 000 titres à chaque ouverture) : accents retirés seulement s'il y en a.
+// Renvoie [forme de recherche (chiffres romains en chiffres, & = and), clé de tri A–Z (sans chiffres romains :
+// « X-Men » reste à X, pas à 10)]
+const PLAIN = /^[\x20-\x7e]*$/;
+function titleKeys(t) {
+  let b = String(t || "");
+  if (!PLAIN.test(b)) b = b.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  b = b.toLowerCase();
+  const s = b.replace(/[^a-z0-9]+/g, " ").trim();
+  const n = b.includes("&") ? b.replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim() : s;
+  const words = n.split(" ");
+  let roman = false;
+  for (let i = 0; i < words.length; i++) if (ROMAN[words[i]]) { words[i] = String(ROMAN[words[i]]); roman = true; }
+  return [roman ? words.join(" ") : n, s];
 }
-
-// Ordre alphabétique : sans accents ni ponctuation, mais sans chiffres romains (« X-Men » reste à X, pas à 10)
-const sortKey = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (t) => titleKeys(t)[0];
+const sortKey = (t) => titleKeys(t)[1];
 // Lettre de la barre A–Z : « # » pour les titres qui commencent par un chiffre
 const letterOf = (g) => /[a-z]/.test(g.s[0] || "") ? g.s[0].toUpperCase() : "#";
 
@@ -333,4 +341,78 @@ function exportPayload() {
   const codes = Object.fromEntries([...S.codes].filter(([c]) => !(S.pack?.barcodes || {})[c]));
   return { app: "pixel-days", version: 1, exported: Date.now() / 1000, event: EVENT,
     items, offers: S.offers.filter((o) => !o.fromPack).map(({ p, g, stand, price, at }) => ({ p, g, stand, price, at })), barcodes: codes };
+}
+
+/* ------------------------------------------------------------------ au stand : prix en un appui, négociation, lot */
+// Arrondi vers le bas à un prix « de stand » : à l'euro sous 20 €, aux 5 € au-delà
+const standPrice = (v) => v < 20 ? Math.max(1, Math.floor(v)) : Math.floor(v / 5) * 5;
+const ROUND_PRICES = [1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120, 150, 200, 250, 300, 400, 500];
+
+// Boutons de prix d'un jeu : ses prix utiles (offre vue, mon max, cote), puis 6 montants ronds autour de ces prix
+function quickPrices(g, w = wishOf(g)) {
+  const best = offersOf(g)[0]?.price, max = w?.price_max, ref = refPrice(g, w)?.v;
+  const named = [];
+  if (best != null) named.push({ v: best, l: "vu" });
+  if (max != null && max !== best) named.push({ v: max, l: "max" });
+  if (ref != null && !named.some((x) => x.v === Math.round(ref))) named.push({ v: Math.round(ref), l: "cote" });
+  const pivot = max ?? ref ?? best ?? 15;
+  const round = ROUND_PRICES.filter((v) => !named.some((x) => x.v === v))
+    .sort((a, b) => Math.abs(Math.log(a / pivot)) - Math.abs(Math.log(b / pivot))).slice(0, 6).sort((a, b) => a - b);
+  return { named, round };
+}
+
+// Prix à proposer au vendeur : ~75 % de la cote (ou de mon max s'il est plus bas), arrondi ; jamais plus de 85 %
+// du prix qu'il demande. Plafond : mon max, sinon la cote. null sans aucun repère.
+function haggle(g, w = wishOf(g)) {
+  const ref = refPrice(g, w)?.v ?? null, max = w?.price_max ?? null, top = max ?? ref;
+  if (top == null) return null;
+  const asked = offersOf(g)[0]?.price ?? null;
+  const base = standPrice(Math.min(top, ref ?? top) * 0.75);
+  const open = asked != null ? Math.min(base, standPrice(asked * 0.85)) : base;
+  return { open, top, topSrc: max != null ? "max" : "cote", asked, fine: asked != null && asked <= base };
+}
+
+// Lot (« les 3 pour 40 € ») : le total réparti selon la cote de chaque jeu (sans cote : la moyenne des autres),
+// au centime près, la somme des parts égale toujours le total
+function splitLot(games, total) {
+  const vals = games.map((g) => { const w = wishOf(g); return refPrice(g, w)?.v ?? w?.price_max ?? null; });
+  const known = vals.filter((v) => v > 0);
+  const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+  const weights = vals.map((v) => (v > 0 ? v : avg)), sum = weights.reduce((a, b) => a + b, 0);
+  const cents = Math.round(total * 100);
+  let left = cents;
+  return weights.map((wt, i) => {
+    if (i === weights.length - 1) return left / 100;
+    const c = Math.round(cents * wt / sum);
+    left -= c;
+    return c / 100;
+  });
+}
+
+/* ------------------------------------------------------------------ mode stand */
+// Stand où je suis (réglage « stand ») : prérempli dans les offres et les achats ; ce que j'y ai repéré et acheté
+const sameStand = (a, b) => !!a && !!b && String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
+function standActivity(stand) {
+  const offers = S.offers.filter((o) => !o.fromPack && sameStand(o.stand, stand))
+    .map((o) => ({ g: S.byKey.get(keyOf(o.p, o.g)), o })).filter((x) => x.g).sort((a, b) => b.o.at - a.o.at);
+  const bought = purchases().filter((x) => sameStand(x.e.stand, stand));
+  return { offers, bought };
+}
+// Stands récents (offres et achats), le plus récent d'abord
+function recentStands(n = 8) {
+  const seen = new Map();
+  for (const o of S.offers) if (!o.fromPack && o.stand) seen.set(o.stand.toUpperCase(), Math.max(seen.get(o.stand.toUpperCase()) || 0, o.at));
+  for (const e of S.edits.values()) if (e.stand && e.bought_at) seen.set(e.stand.toUpperCase(), Math.max(seen.get(e.stand.toUpperCase()) || 0, e.bought_at));
+  return [...seen].sort((a, b) => b[1] - a[1]).slice(0, n).map(([s]) => s);
+}
+const standOrLast = () => S.settings.stand || S.settings.lastStand || "";
+
+/* ------------------------------------------------------------------ rappel d'export */
+// Heures depuis le plus ancien changement pas encore exporté, si c'est 2 h ou plus ; 0 sinon
+function exportDue(now = Date.now() / 1000) {
+  const since = S.settings.exported_at || 0;
+  let oldest = Infinity;
+  for (const e of S.edits.values()) if ((e.changed_at || 0) > since) oldest = Math.min(oldest, e.changed_at);
+  for (const o of S.offers) if (!o.fromPack && o.at > since) oldest = Math.min(oldest, o.at);
+  return oldest !== Infinity && now - oldest >= 2 * 3600 ? Math.floor((now - oldest) / 3600) : 0;
 }
