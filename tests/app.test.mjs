@@ -220,6 +220,33 @@ test("trier un par un : sans priorité, tout revoir, ajouter, les mieux notés d
   assert.equal(run("triLead")(S.families.get(snes)).t, "Mega Man X");
 });
 
+test("trier un par un : note minimale, et réinitialiser une console ou tout", () => {
+  const run = withPack(), S = run("S");
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  const TR = run("TR"), plan = (k, c = "") => JSON.parse(JSON.stringify(run("resetPlan")(k, c).map(([g, ch]) => [g.k, ch])));
+  const saturn = S.byKey.get("9/3").f;
+  TR.mode = "all";
+  S.byKey.get("9/3").sc = 8.4;
+  TR.min = 8;
+  assert.deepEqual([...run("triQueue()")], [saturn]);   // Mega Man X n'a pas de note : écarté du filtre
+  TR.min = 0;
+
+  // Repartir sans priorité : seulement les jeux qui en ont une (Mega Man X du pack)
+  assert.deepEqual(plan("blank"), [["100153/7", { priority: null }]]);
+  assert.deepEqual(plan("blank", "SEGA Saturn"), []);
+  // Vider : toutes les éditions voulues ; un jeu ajouté sur le téléphone est simplement oublié
+  S.edits.set("100151/12", { p: 100151, g: 12, added: true, priority: 2 });
+  assert.deepEqual(plan("empty", "SNES"), [["100153/7", { removed: 1 }], ["100151/-8", { removed: 1 }], ["100151/12", null]]);
+  // Annuler mes choix : ce que le téléphone a noté, sauf les achats
+  S.edits.set("9/3", { p: 9, g: 3, bought: 1, bought_at: 1 });
+  assert.deepEqual(plan("undo"), [["100151/12", null]]);
+  assert.deepEqual(plan("undo", "SEGA Saturn"), []);
+  assert.deepEqual(plan("empty", "SEGA Saturn"), []);   // déjà acheté : jamais touché
+  assert.equal(run("planGames")(run("resetPlan")("empty", "SNES")), 2);   // Mega Man X et Rockman X : un seul jeu
+});
+
 test("vidéo du jeu : recherche YouTube avec le titre et la console", () => {
   const run = withPack(), S = run("S");
   const url = run("videoUrl")(S.byKey.get("100151/-8"));

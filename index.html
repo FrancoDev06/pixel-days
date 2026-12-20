@@ -201,26 +201,41 @@
     <div class="seg full" id="tri-mode">
       <button data-v="new">Sans priorité</button><button data-v="all">Tout revoir</button><button data-v="add">Ajouter</button>
     </div>
+    <button class="icon-btn" id="tri-reset" aria-label="Réinitialiser la wishlist" title="Réinitialiser la wishlist">⟲</button>
   </div>
   <div class="tri-bar">
     <select id="tri-console" aria-label="Console"></select>
-    <span class="muted small" id="tri-left"></span>
+    <select id="tri-min" aria-label="Note minimale">
+      <option value="0">Toutes notes</option><option value="6">Note ≥ 6</option><option value="7">Note ≥ 7</option><option value="8">Note ≥ 8</option>
+    </select>
+  </div>
+  <div class="tri-sub">
+    <span class="tri-left" id="tri-left"></span>
     <button class="chip" id="tri-restart" hidden>Recommencer</button>
     <button class="chip" id="tri-skipped" hidden></button>
+    <button class="tri-tally" id="tri-session" aria-label="Mes choix de la session"></button>
   </div>
   <div class="tri-prog"><i id="tri-prog"></i></div>
   <div class="tri-stage" id="tri-stage"></div>
-  <p class="tri-hint" id="tri-hint">Glisse la jaquette : → envie · ← non · ↑ indispensable</p>
+  <p class="tri-hint" id="tri-hint"></p>
   <div class="tri-act" id="tri-act">
-    <div class="tri-prios">
-      <button class="tri-p p1" data-tri="1"><b>Indispensable</b></button>
-      <button class="tri-p p2" data-tri="2"><b>Envie</b></button>
-      <button class="tri-p p3" data-tri="3"><b>Bonus</b></button>
+    <div class="tri-main">
+      <button class="tri-b b-no" id="tri-no" data-tri="no"><i>✕</i><b>Non</b></button>
+      <button class="tri-b b3" data-tri="3"><i>+</i><b>Bonus</b></button>
+      <button class="tri-b b2" data-tri="2"><i>♥</i><b>Envie</b></button>
+      <button class="tri-b b1" data-tri="1"><i>★</i><b>Indisp.</b></button>
     </div>
     <div class="tri-more">
-      <button class="btn ghost" id="tri-no" data-tri="no">✕ Je n'en veux plus</button>
-      <button class="btn ghost" id="tri-skip" data-tri="skip">Plus tard</button>
-      <button class="btn ghost" id="tri-undo" data-tri="undo" aria-label="Annuler le dernier choix">↶</button>
+      <button class="btn ghost" id="tri-undo" data-tri="undo" aria-label="Annuler le dernier choix">↶ Annuler</button>
+      <button class="btn ghost" id="tri-skip" data-tri="skip">Plus tard ↓</button>
+    </div>
+  </div>
+  <!-- Panneau du tri : mes choix de la session, réinitialisation -->
+  <div class="tri-panel" id="tri-panel" hidden>
+    <div class="tri-panel-back" data-panel-close></div>
+    <div class="tri-panel-box" role="dialog" aria-modal="true">
+      <div class="sheet-grip" data-panel-close></div>
+      <div id="tri-panel-body"></div>
     </div>
   </div>
 </div>
