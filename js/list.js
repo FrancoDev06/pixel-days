@@ -79,7 +79,7 @@ const familyRow = (g) => family(g.f, familyOf(g).filter((x) => x === g || wishOf
 
 function computeRows() {
   let list = S.games;
-  if (L.plat) list = list.filter((g) => g.c === L.plat);
+  if (L.plat) list = list.filter((g) => onPlat(g, L.plat));
   const q = norm(L.q);
   let found;
   if (q) {
@@ -224,10 +224,10 @@ new IntersectionObserver((en) => {
 function renderPlan() {
   const el = $("#plan");
   if (!S.pack || L.q || L.scope !== "list") { el.hidden = true; return; }
-  const left = remaining(L.plat ? (g) => g.c === L.plat : null);
+  const left = remaining(L.plat ? (g) => onPlat(g, L.plat) : null);
   const total = left[1].n + left[2].n + left[3].n + left[4].n;
   let todo = 0;
-  for (const [, fam] of S.families) if ((!L.plat || fam[0].c === L.plat) && unsorted(fam)) todo++;
+  for (const [, fam] of S.families) if (unsorted(editionsOn(fam, L.plat))) todo++;
   const tri = `<button class="plan-tri" data-tri-open=""><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
     <span><b>Trier un par un</b><small>${todo ? `${fmt(todo)} jeu${todo > 1 ? "x" : ""} sans priorité` : "revoir ma liste, ajouter des jeux"}</small></span><i>›</i></button>`;
   if (!total) {
@@ -279,16 +279,23 @@ $("#plan").addEventListener("click", (e) => {
 });
 
 /* ------------------------------------------------------------------ barre du haut : console, rangement, filtres */
-// Jeux qu'il me reste à trouver, par console (toutes éditions)
+// Jeux qu'il me reste à trouver, par console (NES PAL, NES USA, Famicom…). total : un jeu voulu en plusieurs éditions compte une fois
 function leftByConsole() {
   const left = new Map();
+  let total = 0;
   for (const [, items] of S.families) {
-    if (items.some((g) => { const w = wishOf(g); return w && !w.bought; })) left.set(items[0].c, (left.get(items[0].c) || 0) + 1);
+    const on = new Set(items.filter((g) => { const w = wishOf(g); return w && !w.bought; }).map((g) => String(g.p)));
+    for (const c of on) left.set(c, (left.get(c) || 0) + 1);
+    if (on.size) total++;
   }
+  left.total = total;
   return left;
 }
 function renderToolbar() {
-  $("#f-plat-name").textContent = L.plat ? S.consoles.get(L.plat)?.name || "?" : "Toutes";
+  // Bouton étroit : la région au-dessus du nom, pour qu'elle ne soit jamais coupée
+  const [, name, reg] = /^(.*?)(?: (PAL|USA|JAP))?$/.exec(L.plat ? platLabel(L.plat) : "Toutes");
+  $("#f-plat-name").textContent = name;
+  $("#f-plat small").textContent = reg ? `Console ${reg}` : "Console";
   $("#f-plat").classList.toggle("active", !!L.plat);
   $("#f-sort-name").textContent = GROUPS[L.group]?.[0] || "Priorité";
   moreFiltersCount();
@@ -321,11 +328,10 @@ $("#picker").addEventListener("click", (e) => {
 window.addEventListener("popstate", () => closePicker(true));
 
 $("#f-plat").addEventListener("click", () => {
-  const left = leftByConsole(), total = [...left.values()].reduce((a, b) => a + b, 0);
-  const cons = [...S.consoles.values()].sort((a, b) => (left.get(b.key) || 0) - (left.get(a.key) || 0) || a.name.localeCompare(b.name, "fr"));
+  const left = leftByConsole();
   const btn = (id, name, n) => `<button class="pick ${String(L.plat) === String(id) ? "active" : ""} ${n ? "" : "none"}" data-v="${esc(id)}">
     <span>${esc(name)}</span><b>${n ? fmt(n) : "—"}</b></button>`;
-  openPicker("Console", `<div class="pick-grid">${btn(0, "Toutes", total)}${cons.map((c) => btn(c.key, c.name, left.get(c.key))).join("")}</div>
+  openPicker("Console", `<div class="pick-grid">${btn(0, "Toutes", left.total)}${[...S.plats].map(([c, name]) => btn(c, name, left.get(c))).join("")}</div>
     <p class="muted small">Chiffre : jeux qu'il te reste à trouver.</p>`, (v) => {
     L.plat = v === "0" ? 0 : v;
     saveListPrefs();
@@ -457,7 +463,7 @@ function restoreListPrefs() {
   if (L.grid && !S.settings.list?.view) L.view = "grid";   // ancien réglage : grille oui / non
   if (!VIEWS[L.view]) L.view = "list";
   L.grid = undefined;
-  if (typeof L.plat === "number" && L.plat) L.plat = 0;    // ancienne puce (une console par édition) : toutes
+  if (!S.plats?.has(L.plat)) L.plat = 0;                   // ancien réglage (toutes régions réunies) ou console absente du pack : toutes
   for (const [id, prop] of [["#f-scope", "scope"], ["#f-region", "region"], ["#f-cond", "cond"], ["#f-prio", "prio"]]) {
     $$(`${id} button`).forEach((b) => b.classList.toggle("active", b.dataset.v === String(L[prop])));
   }

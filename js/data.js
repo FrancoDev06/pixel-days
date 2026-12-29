@@ -38,6 +38,10 @@ function setPack(pack) {
     if (!c.name || reg === "EU" || (reg === null && !c.eu)) { c.name = base; c.eu = reg === "EU"; }
     S.consoles.set(key, c);
   }
+  // Consoles à choisir (liste, tri) : une par région, « SNES PAL », « SNES USA », « Super Famicom »… rangées par famille puis région
+  const rank = (p) => ({ EU: 0, US: 1 })[platRegion(p.id)] ?? 2, fam = (p) => S.consoles.get(p.moby || String(p.id)).name;
+  S.plats = new Map([...(pack?.platforms || [])].sort((a, b) => fam(a).localeCompare(fam(b), "fr") || rank(a) - rank(b))
+    .map((p) => [String(p.id), p.name.replace("Super Nintendo", "SNES").replace(/\s*\((JAP|USA|PAL)\)$/, " $1")]));
   for (const g of S.games) {
     g.c = S.platforms.get(g.p)?.moby || String(g.p);
     // fa : jeu commun aux éditions, calculé par MobyVault (même fiche MobyGames, sinon même titre)
@@ -88,6 +92,10 @@ function platRegion(p) {
 }
 const edRegion = (g) => platRegion(g.p) || g.r?.[0] || null;
 const consoleName = (g) => S.consoles.get(g.c)?.name || platName(g.p);
+// Console choisie (c : clé de S.plats, vide pour toutes) : son nom, et les éditions d'un jeu qui y sont sorties
+const platLabel = (c) => S.plats.get(c) || "cette console";
+const onPlat = (g, c) => !c || String(g.p) === c;
+const editionsOn = (fam, c) => c ? fam.filter((g) => onPlat(g, c)) : fam;
 // Les autres éditions de ce jeu sur cette console, et celles que j'ai déjà
 const familyOf = (g) => S.families.get(g.f) || [g];
 const ownedIn = (list) => list.map((x) => [x, wishOf(x)]).filter(([, w]) => w?.bought);
@@ -229,9 +237,9 @@ function remaining(keep = null) {
   const out = { 1: { n: 0, sum: 0, unknown: 0 }, 2: { n: 0, sum: 0, unknown: 0 }, 3: { n: 0, sum: 0, unknown: 0 },
     4: { n: 0, sum: 0, unknown: 0 } };
   for (const items of S.families.values()) {
-    if (keep && !keep(items[0])) continue;
     let best = null, bp = 9;
     for (const g of items) {
+      if (keep && !keep(g)) continue;
       const w = wishOf(g);
       if (w && !w.bought && prioOf(w) < bp) { best = g; bp = prioOf(w); }
     }

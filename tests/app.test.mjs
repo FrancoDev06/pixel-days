@@ -215,7 +215,7 @@ test("trier un par un : sans priorité, tout revoir, ajouter, les mieux notés d
   assert.deepEqual(queue(), []);                 // écarté sur le PC (« Pas pour l'instant »)
   S.edits.set("100151/12", { p: 100151, g: 12, skipped: 1 });
   assert.equal(run("exportPayload")().items.find((i) => i.g === 12).skipped, 1);   // le PC l'écarte aussi
-  TR.mode = "all"; TR.c = "SEGA Saturn"; S.settings.tri_seen = [];
+  TR.mode = "all"; TR.c = "9"; S.settings.tri_seen = [];
   assert.deepEqual(queue(), [saturn]);           // une seule console
   // Édition voulue montrée en premier : Mega Man X (indispensable) plutôt que Rockman X
   assert.equal(run("triLead")(S.families.get(snes)).t, "Mega Man X");
@@ -229,8 +229,8 @@ test("ajouter un par un : voulu sans priorité, annulable, compté sur sa consol
   run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
   const list = readFileSync(new URL("../js/list.js", import.meta.url), "utf8");
   run(/function leftByConsole[\s\S]*?\n}/.exec(list)[0]);
-  const ff7 = S.byKey.get("100151/12"), count = () => run("leftByConsole()").get("SNES");
-  assert.equal(count(), 1);
+  const ff7 = S.byKey.get("100151/12"), count = () => run("leftByConsole()").get("100151") || 0;
+  assert.equal(count(), 1);                      // Rockman X, sur Super Famicom
   const step = await run("applyAct")(ff7.f, "want", "add");
   assert.equal(run("wishOf")(ff7).priority, null);
   assert.equal(run("prioOf")(run("wishOf")(ff7)), 4);
@@ -242,6 +242,40 @@ test("ajouter un par un : voulu sans priorité, annulable, compté sur sa consol
   await run("revertStep")(step);
   assert.equal(run("wishOf")(ff7), null);
   assert.equal(count(), 1);
+});
+
+test("consoles par région : SNES PAL et Super Famicom ont chacune leur liste et leur nombre", async () => {
+  const run = withPack(), S = run("S");
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };
+       var DB = { put: async () => {}, del: async () => {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  run(/function leftByConsole[\s\S]*?\n}/.exec(readFileSync(new URL("../js/list.js", import.meta.url), "utf8"))[0]);
+  const TR = run("TR"), PAL = "100153", SFC = "100151", mmx = S.byKey.get("100153/7"), rock = S.byKey.get("100151/-8");
+  const queue = (c) => { TR.c = c; return [...run("triQueue()")]; };
+  assert.deepEqual([...S.plats.values()], ["Saturn", "SNES PAL", "Super Famicom JAP"]);
+  // Le même jeu voulu en PAL et en JAP : un sur chaque console, un seul au total
+  const n = run("leftByConsole()");
+  assert.deepEqual([n.get(PAL), n.get(SFC), n.get("9"), n.total], [1, 1, 1, 2]);
+  // Non sur Super Famicom : l'édition PAL reste voulue, et le jeu n'est reproposé nulle part sans raison
+  await run("applyAct")(rock.f, "no", "new", null, SFC);
+  assert.equal(run("wishOf")(rock), null);
+  assert.equal(run("wishOf")(mmx).priority, 1);
+  TR.mode = "add";
+  assert.deepEqual(queue(PAL), []);
+  assert.deepEqual(queue(SFC), [S.byKey.get("100151/12").f]);   // Rockman X écarté
+  TR.skipped = true;
+  assert.equal(queue(SFC).length, 2);
+  // Je le veux sur Super Famicom : seulement cette édition
+  await run("applyAct")(rock.f, "want", "add", "loose", SFC);
+  assert.ok(run("wishOf")(rock));
+  assert.equal(S.edits.has(mmx.k), false);
+  // Revu sur PAL : encore à revoir sur Super Famicom
+  TR.mode = "all";
+  S.settings.tri_seen = [];
+  await run("applyAct")(mmx.f, "skip", "all", null, PAL);
+  assert.deepEqual(queue(PAL), []);
+  assert.ok(queue(SFC).includes(rock.f));
 });
 
 test("état voulu : loose, boxed ou complet, au format du PC", async () => {
@@ -285,16 +319,16 @@ test("trier un par un : note minimale, et réinitialiser une console ou tout", (
 
   // Repartir sans priorité : seulement les jeux qui en ont une (Mega Man X du pack)
   assert.deepEqual(plan("blank"), [["100153/7", { priority: null }]]);
-  assert.deepEqual(plan("blank", "SEGA Saturn"), []);
+  assert.deepEqual(plan("blank", "9"), []);
   // Vider : toutes les éditions voulues ; un jeu ajouté sur le téléphone est simplement oublié
   S.edits.set("100151/12", { p: 100151, g: 12, added: true, priority: 2 });
-  assert.deepEqual(plan("empty", "SNES"), [["100153/7", { removed: 1 }], ["100151/-8", { removed: 1 }], ["100151/12", null]]);
+  assert.deepEqual(plan("empty", "100151"), [["100151/-8", { removed: 1 }], ["100151/12", null]]);
   // Annuler mes choix : ce que le téléphone a noté, sauf les achats
   S.edits.set("9/3", { p: 9, g: 3, bought: 1, bought_at: 1 });
   assert.deepEqual(plan("undo"), [["100151/12", null]]);
-  assert.deepEqual(plan("undo", "SEGA Saturn"), []);
-  assert.deepEqual(plan("empty", "SEGA Saturn"), []);   // déjà acheté : jamais touché
-  assert.equal(run("planGames")(run("resetPlan")("empty", "SNES")), 2);   // Mega Man X et Rockman X : un seul jeu
+  assert.deepEqual(plan("undo", "9"), []);
+  assert.deepEqual(plan("empty", "9"), []);   // déjà acheté : jamais touché
+  assert.equal(run("planGames")(run("resetPlan")("empty", "")), 2);   // Mega Man X et Rockman X : un seul jeu
 });
 
 test("vidéo du jeu : recherche YouTube avec le titre et la console", () => {

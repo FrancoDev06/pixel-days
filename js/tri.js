@@ -17,12 +17,18 @@ const unsorted = (fam) => { const want = wantedIn(fam); return want.length && wa
 const isSkipped = (x) => { const e = S.edits.get(x.k); return e && "skipped" in e ? !!e.skipped : !!x.skip; };
 
 // Le jeu fait-il partie du passage choisi ? (ajout : écartés compris seulement si je le demande)
-function triKeep(f, fam, mode, seen, withSkipped) {
-  const want = wantedIn(fam);
-  if (mode === "add") return !want.length && !ownedIn(fam).length && (withSkipped || !fam.some(isSkipped));
+// Sur une console (« NES PAL »), seules ses éditions comptent, sauf pour « déjà à moi », qui vaut pour toutes les régions
+function triKeep(f, fam, mode, seen, withSkipped, c = TR.c) {
+  const eds = editionsOn(fam, c), want = wantedIn(eds);
+  if (!eds.length) return false;
+  if (mode === "add") return !want.length && !ownedIn(fam).length && (withSkipped || !eds.some(isSkipped));
   if (!want.length) return false;
-  return mode === "new" ? want.every((x) => wishOf(x).priority == null) : !seen.has(f);
+  return mode === "new" ? want.every((x) => wishOf(x).priority == null) : !seen.has(f) && !seen.has(seenKey(f, c));
 }
+// Éditions du jeu sur la console du tri
+const triFam = (f, c = TR.c) => editionsOn(S.families.get(f), c);
+// Jeu revu (« Tout revoir ») : par console, ou pour toutes
+const seenKey = (f, c) => c ? `${c}|${f}` : f;
 const triSeen = () => new Set(S.settings.tri_seen || []);
 // Note minimale MobyGames : avec un filtre, les jeux sans note ne sont plus proposés
 const triScoreOk = (fam) => !TR.min || famScore(fam) >= TR.min;
@@ -31,11 +37,11 @@ const triScoreOk = (fam) => !TR.min || famScore(fam) >= TR.min;
 function triQueue() {
   const seen = triSeen(), out = [];
   for (const [f, fam] of S.families) {
-    if ((!TR.c || fam[0].c === TR.c) && triScoreOk(fam) && triKeep(f, fam, TR.mode, seen, TR.skipped)) out.push(f);
+    if (triScoreOk(fam) && triKeep(f, fam, TR.mode, seen, TR.skipped)) out.push(f);
   }
   const col = new Intl.Collator("fr", { numeric: true }).compare;
   const fam = (f) => S.families.get(f);
-  return out.sort((a, b) => famScore(fam(b)) - famScore(fam(a)) || col(fam(a)[0].s, fam(b)[0].s));
+  return out.sort((a, b) => famScore(fam(b)) - famScore(fam(a)) || col(triFam(a)[0].s, triFam(b)[0].s));
 }
 // Nombre de jeux à passer par console, pour le menu des consoles
 function triCounts() {
@@ -43,8 +49,8 @@ function triCounts() {
   let skipped = 0;
   for (const [f, fam] of S.families) {
     if (!triScoreOk(fam)) continue;
-    if (triKeep(f, fam, TR.mode, seen, TR.skipped)) n.set(fam[0].c, (n.get(fam[0].c) || 0) + 1);
-    else if (TR.mode === "add" && !TR.skipped && (!TR.c || fam[0].c === TR.c) && triKeep(f, fam, "add", seen, true)) skipped++;
+    for (const c of new Set(fam.map((g) => String(g.p)))) if (triKeep(f, fam, TR.mode, seen, TR.skipped, c)) n.set(c, (n.get(c) || 0) + 1);
+    if (TR.mode === "add" && !TR.skipped && !triKeep(f, fam, "add", seen, false) && triKeep(f, fam, "add", seen, true)) skipped++;
   }
   n.skipped = skipped;
   return n;
@@ -67,20 +73,19 @@ function triLead(fam) {
 const RESET = {
   undo: { t: "Annuler mes choix du téléphone", d: "Priorités, retraits, ajouts, jeux écartés, prix max et notes changés ici sont effacés : la liste redevient celle importée de MobyVault." },
   blank: { t: "Tout remettre sans priorité", d: "Chaque jeu voulu repasse « sans priorité », y compris ceux classés sur le PC, pour tout retrier avec « Sans priorité »." },
-  empty: { t: "Vider la wishlist", d: "Tous les jeux voulus sont retirés (« Je n'en veux plus », renvoyé au PC à la synchro). « Ajouter » les repropose ensuite un par un." },
+  empty: { t: "Vider la wishlist", d: "Tous les jeux voulus sont retirés (« Je n'en veux plus », renvoyé au PC à la synchro). « Ajouter » repropose ensuite tout le catalogue, jeux écartés compris, sauf ceux que tu as déjà." },
 };
 function resetPlan(kind, c) {
-  const inScope = (g) => !c || g.c === c, out = [];
+  const out = [];
   if (kind === "undo") {
     for (const [k, e] of S.edits) {
       const g = S.byKey.get(k);
-      if (g && inScope(g) && !e.bought) out.push([g, null]);
+      if (g && onPlat(g, c) && !e.bought) out.push([g, null]);
     }
     return out;
   }
   for (const fam of S.families.values()) {
-    if (!inScope(fam[0])) continue;
-    for (const g of wantedIn(fam)) {
+    for (const g of wantedIn(editionsOn(fam, c))) {
       if (kind === "blank") { if (wishOf(g).priority != null) out.push([g, { priority: null }]); }
       else if (!g.w && S.edits.get(g.k)?.added) out.push([g, null]);   // ajouté sur le téléphone : simplement oublié
       else out.push([g, { removed: 1 }]);
@@ -98,10 +103,10 @@ async function applyReset(kind, c) {
   }
   // Jeux revus (« Tout revoir ») de la console : la revue repart du début
   const seenBefore = S.settings.tri_seen || [];
-  await saveSettings({ tri_seen: c ? seenBefore.filter((f) => S.families.get(f)?.[0].c !== c) : [] });
+  await saveSettings({ tri_seen: c ? seenBefore.filter((k) => !k.startsWith(`${c}|`) && !S.families.get(k)?.some((g) => onPlat(g, c))) : [] });
   TR.undo = [];
   TR.changed = true;
-  const n = planGames(plan), where = c ? ` sur ${S.consoles.get(c)?.name || "cette console"}` : "";
+  const n = planGames(plan), where = c ? ` sur ${platLabel(c)}` : "";
   toast(`${RESET[kind].t}${where} : ${fmt(n)} jeu${n > 1 ? "x" : ""}`, {
     duration: 10000,
     undo: async () => {
@@ -112,7 +117,8 @@ async function applyReset(kind, c) {
     },
   });
   if (kind === "blank") TR.mode = "new";
-  if (kind === "empty") TR.mode = "add";
+  // Liste vidée : tout le catalogue repasse, même les jeux écartés ou sans note (sauf ceux que j'ai déjà)
+  if (kind === "empty") Object.assign(TR, { mode: "add", min: 0, skipped: true });
   loadTri();
 }
 
@@ -163,11 +169,10 @@ function renderTriHead() {
 
 // Menu des consoles : entre parenthèses, le nombre de jeux que je veux (pas encore achetés), tenu à jour à chaque choix
 function renderTriConsoles() {
-  const want = leftByConsole(), all = [...want.values()].reduce((a, x) => a + x, 0);
-  const opts = [...S.consoles.values()].filter((c) => want.get(c.key) || TR.todo?.get(c.key) || c.key === TR.c)
-    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
-  $("#tri-console").innerHTML = `<option value="">Toutes les consoles (${fmt(all)})</option>`
-    + opts.map((c) => `<option value="${esc(c.key)}" ${c.key === TR.c ? "selected" : ""}>${esc(c.name)} (${fmt(want.get(c.key) || 0)})</option>`).join("");
+  const want = leftByConsole();
+  const opts = [...S.plats].filter(([c]) => want.get(c) || TR.todo?.get(c) || c === TR.c);
+  $("#tri-console").innerHTML = `<option value="">Toutes les consoles (${fmt(want.total)})</option>`
+    + opts.map(([c, name]) => `<option value="${esc(c)}" ${c === TR.c ? "selected" : ""}>${esc(name)} (${fmt(want.get(c) || 0)})</option>`).join("");
 }
 
 // Compteurs de la session : ★ 2 ♥ 5 + 1 ✕ 3
@@ -208,12 +213,12 @@ function pickCond(v) {
   if (TR.mode === "add") saveSettings({ tri_cond: v });
   renderTriCond();
   const eds = $("#tri-card .tri-eds"), f = TR.queue[TR.i];
-  if (eds && f) eds.innerHTML = edsHtml(S.families.get(f));
+  if (eds && f) eds.innerHTML = edsHtml(triFam(f));
 }
 function triCardHtml(f, back) {
-  const fam = S.families.get(f), g = triLead(fam), w = wishOf(g), add = TR.mode === "add";
+  const fam = S.families.get(f), eds = triFam(f), g = triLead(eds), w = wishOf(g), add = TR.mode === "add";
   if (back) return `<article class="tri-card back" aria-hidden="true"><div class="tri-cov">${coverHtml(g)}</div><h3>${esc(g.t)}</h3></article>`;
-  const owned = ownedIn(fam), sc = famScore(fam), skipped = add && fam.some(isSkipped);
+  const owned = ownedIn(fam), sc = famScore(fam), skipped = add && eds.some(isSkipped);
   const p = !add && w?.priority != null ? +w.priority : null;
   const info = [!TR.c ? consoleName(g) : null, g.y].filter(Boolean).join(" · ");
   return `<article class="tri-card" id="tri-card">
@@ -224,7 +229,7 @@ function triCardHtml(f, back) {
         <span class="tri-stamp" id="tri-stamp"></span></div>
       <h3>${esc(g.t)}</h3>
       ${info ? `<p class="muted small">${esc(info)}</p>` : ""}
-      <div class="tri-eds">${edsHtml(fam)}</div>
+      <div class="tri-eds">${edsHtml(eds)}</div>
       ${skipped ? `<p class="muted small">Écarté pour l'instant</p>` : ""}
       ${owned.length ? `<p class="tri-own">✓ Tu as déjà : ${owned.map(([x, xw]) => `${REGION[edRegion(x)] || ""} ${ownCond(xw).toLowerCase()}`.trim()).join(", ")}</p>` : ""}
       ${w?.price_max != null ? `<p class="muted small">Prix max : ${euro(w.price_max)}</p>` : ""}
@@ -241,7 +246,7 @@ function renderTri() {
   $("#tri-hint").hidden = !f;
   renderTally();
   if (!f) return renderTriDone();
-  const next = TR.queue[TR.i + 1], add = TR.mode === "add", g = triLead(S.families.get(f)), w = wishOf(g);
+  const next = TR.queue[TR.i + 1], add = TR.mode === "add", g = triLead(triFam(f)), w = wishOf(g);
   TR.cond = add ? (COND[S.settings.tri_cond] ? S.settings.tri_cond : "loose") : wantCond(w);
   TR.condSet = false;
   renderTriCond();
@@ -257,7 +262,7 @@ function renderTri() {
   bindSwipe($("#tri-card"), g);
 }
 function renderTriDone() {
-  const c = TR.c ? ` sur ${S.consoles.get(TR.c)?.name || "cette console"}` : "";
+  const c = TR.c ? ` sur ${platLabel(TR.c)}` : "";
   const min = TR.min ? `<button class="btn" data-tri-go="nomin">Voir aussi les jeux notés sous ${TR.min}</button>` : "";
   const msg = {
     new: [`Tous tes jeux${c} ont une priorité ✓`, `<button class="btn" data-tri-go="all">Tout revoir depuis le début</button>`],
@@ -272,8 +277,9 @@ function renderTriDone() {
 /* ------------------------------------------------------------------ décisions */
 // Applique un choix à un jeu dans un passage ; renvoie de quoi l'annuler
 // cond : état voulu (en ajout), ou null pour laisser celui du jeu
-async function applyAct(f, act, mode, cond = null) {
-  const fam = S.families.get(f), step = { f, act, mode, cond, edits: [], seen: false };
+// c : console du tri ; seules ses éditions changent (toutes les éditions du jeu si c est vide)
+async function applyAct(f, act, mode, cond = null, c = "") {
+  const fam = triFam(f, c), step = { f, act, mode, cond, c, edits: [], seen: false };
   const state = cond ? condFields(cond) : {};
   if (act === "skip") {
     if (mode !== "add" && cond) for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, state)]);
@@ -289,13 +295,13 @@ async function applyAct(f, act, mode, cond = null) {
     for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, changes)]);
     step.seen = mode === "all";
   }
-  if (step.seen) await saveSettings({ tri_seen: [...(S.settings.tri_seen || []), f] });
+  if (step.seen) await saveSettings({ tri_seen: [...(S.settings.tri_seen || []), seenKey(f, c)] });
   if (step.edits.length) TR.changed = true;
   return step;
 }
 async function revertStep(step) {
   for (const [g, before] of [...step.edits].reverse()) await restoreEdit(g, before);
-  if (step.seen) await saveSettings({ tri_seen: (S.settings.tri_seen || []).filter((x) => x !== step.f) });
+  if (step.seen) await saveSettings({ tri_seen: (S.settings.tri_seen || []).filter((x) => x !== seenKey(step.f, step.c)) });
   TR.changed = true;
 }
 async function triAct(act) {
@@ -305,7 +311,7 @@ async function triAct(act) {
   TR.busy = true;
   try {
     if (act === "undo") return await triUndo();
-    const step = await applyAct(f, act, TR.mode, TR.mode === "add" || TR.condSet ? TR.cond : null);
+    const step = await applyAct(f, act, TR.mode, TR.mode === "add" || TR.condSet ? TR.cond : null, TR.c);
     TR.undo.push(step);
     if (step.edits.length) renderTriConsoles();
     if (navigator.vibrate) navigator.vibrate(act === "no" ? [30, 40, 30] : act === "skip" ? 8 : 18);
@@ -328,7 +334,7 @@ async function changeStep(idx, act) {
   TR.busy = true;
   try {
     await revertStep(step);
-    TR.undo[idx] = await applyAct(step.f, act, step.mode, step.cond);
+    TR.undo[idx] = await applyAct(step.f, act, step.mode, step.cond, step.c);
   } finally { TR.busy = false; }
   if (navigator.vibrate) navigator.vibrate(12);
   renderTally();
@@ -474,12 +480,11 @@ function closePanel(fromHistory) {
 function renderPanel() {
   const body = $("#tri-panel-body");
   if (PANEL.kind === "reset") {
-    const cons = [...S.consoles.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const where = PANEL.c ? S.consoles.get(PANEL.c)?.name : "toutes les consoles";
+    const where = PANEL.c ? platLabel(PANEL.c) : "toutes les consoles";
     body.innerHTML = `<h2>Réinitialiser la wishlist</h2>
       <label class="tri-scope"><span class="eyebrow">Sur</span>
         <select id="tri-reset-c"><option value="">Toutes les consoles (toute la Pixel Days)</option>
-          ${cons.map((c) => `<option value="${esc(c.key)}" ${c.key === PANEL.c ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+          ${[...S.plats].map(([c, name]) => `<option value="${esc(c)}" ${c === PANEL.c ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
       ${Object.entries(RESET).map(([k, r]) => {
         const n = planGames(resetPlan(k, PANEL.c));
         return `<button class="tri-reset r-${k}" data-reset="${k}" ${n ? "" : "disabled"}>
@@ -491,11 +496,11 @@ function renderPanel() {
   }
   // Mes choix : du plus récent au plus ancien, chacun modifiable d'un appui
   const rows = TR.undo.map((s, i) => [s, i]).reverse().map(([s, i]) => {
-    const g = triLead(S.families.get(s.f));
+    const g = triLead(triFam(s.f, s.c));
     const btns = (s.mode === "add" ? [["no", "✕"], ["want", "♥"]] : [["no", "✕"], ["3", "+"], ["2", "♥"], ["1", "★"]]).map(([a, sym]) =>
       `<button class="s-${a} ${s.act === a ? "cur" : ""}" data-step="${i}" data-act="${a}" aria-label="${ACT_NAME[a]}">${sym}</button>`).join("");
     return `<div class="tri-row"><span class="tri-row-cov">${coverHtml(g)}</span>
-      <span class="tri-row-t"><b>${esc(g.t)}</b><small class="s-${s.act}">${s.act === "skip" ? TRI_ACTS[s.mode].skip : ACT_NAME[s.act]}${s.act !== "no" && wishOf(g) ? ` · ${COND[wantCond(wishOf(g))]}` : ""}${!TR.c ? ` · ${esc(consoleName(g))}` : ""}</small></span>
+      <span class="tri-row-t"><b>${esc(g.t)}</b><small class="s-${s.act}">${s.act === "skip" ? TRI_ACTS[s.mode].skip : ACT_NAME[s.act]}${s.act !== "no" && wishOf(g) ? ` · ${COND[wantCond(wishOf(g))]}` : ""}${!TR.c ? ` · ${esc(platLabel(String(g.p)))}` : ""}</small></span>
       <span class="tri-row-b">${btns}</span></div>`;
   }).join("");
   const n = tallyOf();
