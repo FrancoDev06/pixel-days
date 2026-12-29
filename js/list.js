@@ -4,7 +4,7 @@
 
 const L = { plat: 0, group: "prio", scope: "list", deals: false, region: "", cond: "", prio: "", bought: false, view: "list", q: "",
   rows: [], shown: 0 };
-const GROUPS = { prio: ["Priorité", "Indispensables, puis Envies, puis Bonus"], console: ["Console", "Une section par console"],
+const GROUPS = { prio: ["Priorité", "Indispensables, Envies, Bonus, puis sans priorité"], console: ["Console", "Une section par console"],
   alpha: ["A–Z", "Une section par lettre"] };
 const byTitle = (() => { const c = new Intl.Collator("fr", { numeric: true }).compare; return (a, b) => c(a.lead.s, b.lead.s); })();
 const PAGE = 60;
@@ -173,9 +173,9 @@ function rowHtml(row, i) {
     <span class="g-prices">${prices}</span></button>`;
 }
 
-const SECTIONS = { 1: ["Indispensables", "p1"], 2: ["Envies", "p2"], 3: ["Bonus", "p3"], 9: ["Déjà à toi", "own"] };
+const SECTIONS = { 1: ["Indispensables", "p1"], 2: ["Envies", "p2"], 3: ["Bonus", "p3"], 4: ["Sans priorité", "p4"], 9: ["Déjà à toi", "own"] };
 function sectionHtml(sec) {
-  const [label, cls] = L.grouped === "prio" ? SECTIONS[sec] || SECTIONS[2] : [sec, L.grouped === "alpha" ? "letter" : ""];
+  const [label, cls] = L.grouped === "prio" ? SECTIONS[sec] || SECTIONS[4] : [sec, L.grouped === "alpha" ? "letter" : ""];
   return `<h3 class="sec-head ${cls}"><span>${esc(label)}</span><b>${fmt(L.counts[sec] || 0)}</b></h3>`;
 }
 
@@ -225,7 +225,7 @@ function renderPlan() {
   const el = $("#plan");
   if (!S.pack || L.q || L.scope !== "list") { el.hidden = true; return; }
   const left = remaining(L.plat ? (g) => g.c === L.plat : null);
-  const total = left[1].n + left[2].n + left[3].n;
+  const total = left[1].n + left[2].n + left[3].n + left[4].n;
   let todo = 0;
   for (const [, fam] of S.families) if ((!L.plat || fam[0].c === L.plat) && unsorted(fam)) todo++;
   const tri = `<button class="plan-tri" data-tri-open=""><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
@@ -245,21 +245,26 @@ function renderPlan() {
       <small>${!o.n ? "—" : o.n === o.unknown ? "pas de prix max" : `≈ ${euro(Math.round(o.sum))}${o.unknown ? ` · ${fmt(o.unknown)} sans prix` : ""}`}</small></button>`;
   };
   // Le budget est comparé aux indispensables, ou aux envies quand il n'y a pas (ou plus) d'indispensables
-  const lvl = left[1].n ? 1 : 2, names = { 1: "indispensables", 2: "envies" };
-  const need = lvl === 1 ? left[1].sum : left[2].sum, needAll = left[1].sum + left[2].sum;
-  const priced = left[lvl].n > left[lvl].unknown;
+  // Les jeux voulus sans priorité comptent avec les envies
+  const wants = { n: left[2].n + left[4].n, sum: left[2].sum + left[4].sum, unknown: left[2].unknown + left[4].unknown };
+  const lvl = left[1].n ? 1 : 2, names = { 1: "indispensables", 2: !left[4].n ? "envies" : left[2].n ? "envies et jeux sans priorité" : "jeux sans priorité" };
+  const aim = lvl === 1 ? left[1] : wants, need = aim.sum, needAll = left[1].sum + wants.sum;
+  const priced = aim.n > aim.unknown;
   let line;
   if (!budget) line = `<span class="muted">Fixe un budget dans Réglages pour savoir ce qu'il couvre.</span>`;
   else {
     const rest = budget - spent;
     line = rest <= 0 ? `<span class="bad">Budget dépassé de ${euro(-rest)}</span>`
-      : `Il te reste <b>${euro(rest)}</b> · ` + (!left[lvl].n ? `<span class="good">rien d'autre à trouver ✓</span>`
+      : `Il te reste <b>${euro(rest)}</b> · ` + (!aim.n ? `<span class="good">rien d'autre à trouver ✓</span>`
         : !priced ? `<span class="muted">mets des prix max dans les fiches pour comparer</span>`
-        : rest >= needAll ? `<span class="good">couvre tout ce qu'il reste${left[lvl].unknown ? " (avec prix)" : ""}</span>`
+        : rest >= needAll ? `<span class="good">couvre tout ce qu'il reste${aim.unknown ? " (avec prix)" : ""}</span>`
         : rest >= need ? `<span class="good">couvre les ${names[lvl]}</span>${lvl === 1 ? ` · manque ${euro(Math.round(needAll - rest))} pour les envies` : ""}`
         : `<span class="near">manque ${euro(Math.round(need - rest))} pour les ${names[lvl]}</span>`);
   }
-  el.innerHTML = `<div class="plan-ps">${cell(1, "Indisp.")}${cell(2, "Envies")}${cell(3, "Bonus")}</div>
+  // Rien de classé : une seule case ; sinon les trois priorités, et « Sans » s'il en reste
+  const cells = (total > left[4].n ? cell(1, "Indisp.") + cell(2, "Envies") + cell(3, "Bonus") : "")
+    + (left[4].n ? cell(4, total > left[4].n ? "Sans" : "Je les veux, sans priorité") : "");
+  el.innerHTML = `<div class="plan-ps">${cells}</div>
     <p class="plan-line">${line}</p>${tri}`;
   el.hidden = false;
 }

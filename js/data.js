@@ -92,11 +92,15 @@ const consoleName = (g) => S.consoles.get(g.c)?.name || platName(g.p);
 const familyOf = (g) => S.families.get(g.f) || [g];
 const ownedIn = (list) => list.map((x) => [x, wishOf(x)]).filter(([, w]) => w?.bought);
 // État d'un exemplaire possédé : complet, en boîte sans notice, loose
-const ownCond = (w) => (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? "Sans notice" : "Complet") : "Loose";
-const prioOf = (w) => +(w?.priority || 2);
+const ownCond = (w) => (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? COND.boxed : COND.complet) : COND.loose;
+// 1 indispensable, 2 envie, 3 bonus, 4 voulu sans priorité (rien de choisi)
+const prioOf = (w) => +(w?.priority || 4);
 // Console d'une seule région (SNES PAL, Super Famicom…) : l'édition est celle de la console, jamais un autre choix
 const wantRegion = (g, w) => platRegion(g.p) || w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
-const wantCond = (w) => w?.condition || "loose";
+// État voulu : loose, boxed ou complet. Comme sur le PC, « boxed » est enregistré « complet » + no_manual.
+// (jeu acheté : no_manual parle de l'exemplaire acheté, pas de ce que je cherchais)
+const wantCond = (w) => w?.condition === "complet" && w.no_manual && !w.bought ? "boxed" : w?.condition || "loose";
+const condFields = (state) => ({ condition: state === "loose" ? "loose" : "complet", no_manual: state === "boxed" ? 1 : 0 });
 
 // Prix de référence : médiane eBay de l'édition et de l'état voulus, sinon PriceCharting, sinon prix net du PC
 function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w)) {
@@ -104,7 +108,8 @@ function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w
   if (e) return { v: e[0], src: e[2] ? "eBay (annonces)" : "eBay", n: e[1] };
   const pc = g.pc?.[region]?.[cond];
   if (pc != null) return { v: pc, src: "PriceCharting" };
-  if (w?.price_seen != null) return { v: w.price_seen, src: "prix net" };
+  // Prix net du PC : seulement pour l'état voulu sur le PC, pas pour un autre choisi ici
+  if (w?.price_seen != null && cond === wantCond(g.w)) return { v: w.price_seen, src: "prix net" };
   return null;
 }
 
@@ -210,7 +215,7 @@ function statusOf(g) {
   if (here) return { k: "today", label: "Acheté au salon", g: here, wanted };
   const owned = ownedIn(fam);
   if (owned.length) return { k: "own", label: "Déjà dans ta collection", owned, wanted };
-  if (wanted) return { k: "want", label: PRIO[prioOf(wishOf(wanted))], g: wanted, wanted, prio: prioOf(wishOf(wanted)) };
+  if (wanted) return { k: "want", label: PRIO[prioOf(wishOf(wanted))] || "Recherché", g: wanted, wanted, prio: prioOf(wishOf(wanted)) };
   return { k: "no", label: "Pas recherché" };
 }
 
@@ -219,9 +224,10 @@ function statusOf(g) {
 function estimate(g, w = wishOf(g)) {
   return w?.price_max ?? refPrice(g, w)?.v ?? offersOf(g)[0]?.price ?? null;
 }
-// Par priorité, un exemplaire par jeu (toutes éditions) : { 1: { n, sum, unknown }, 2: …, 3: … }
+// Par priorité, un exemplaire par jeu (toutes éditions) : { 1: { n, sum, unknown }, 2: …, 3: …, 4: … }
 function remaining(keep = null) {
-  const out = { 1: { n: 0, sum: 0, unknown: 0 }, 2: { n: 0, sum: 0, unknown: 0 }, 3: { n: 0, sum: 0, unknown: 0 } };
+  const out = { 1: { n: 0, sum: 0, unknown: 0 }, 2: { n: 0, sum: 0, unknown: 0 }, 3: { n: 0, sum: 0, unknown: 0 },
+    4: { n: 0, sum: 0, unknown: 0 } };
   for (const items of S.families.values()) {
     if (keep && !keep(items[0])) continue;
     let best = null, bp = 9;
@@ -230,7 +236,7 @@ function remaining(keep = null) {
       if (w && !w.bought && prioOf(w) < bp) { best = g; bp = prioOf(w); }
     }
     if (!best) continue;
-    const o = out[bp] || out[2], v = estimate(best);
+    const o = out[bp] || out[4], v = estimate(best);
     o.n++;
     if (v == null) o.unknown++; else o.sum += v;
   }

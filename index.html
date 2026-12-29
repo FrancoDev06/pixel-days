@@ -51,10 +51,10 @@
         <button class="active" data-v="">Toutes</button><button data-v="JP">JAP</button><button data-v="EU">EU</button><button data-v="US">US</button>
       </div>
       <div class="seg" id="f-cond">
-        <button class="active" data-v="">Tous états</button><button data-v="loose">Loose</button><button data-v="complet">Complet</button>
+        <button class="active" data-v="">Tous états</button><button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button>
       </div>
-      <div class="seg" id="f-prio">
-        <button class="active" data-v="">Toutes</button><button data-v="1">Indisp.</button><button data-v="2">Envie</button><button data-v="3">Bonus</button>
+      <div class="seg full" id="f-prio">
+        <button class="active" data-v="">Toutes</button><button data-v="1">Indisp.</button><button data-v="2">Envie</button><button data-v="3">Bonus</button><button data-v="4">Sans</button>
       </div>
       <label class="check"><input type="checkbox" id="f-bought"> Montrer les achetés</label>
     </div>
@@ -204,7 +204,7 @@
     <button class="icon-btn" id="tri-reset" aria-label="Réinitialiser la wishlist" title="Réinitialiser la wishlist">⟲</button>
   </div>
   <div class="tri-bar">
-    <select id="tri-console" aria-label="Console"></select>
+    <select id="tri-console" aria-label="Console (nombre de jeux que je veux)"></select>
     <select id="tri-min" aria-label="Note minimale">
       <option value="0">Toutes notes</option><option value="6">Note ≥ 6</option><option value="7">Note ≥ 7</option><option value="8">Note ≥ 8</option>
     </select>
@@ -219,11 +219,15 @@
   <div class="tri-stage" id="tri-stage"></div>
   <p class="tri-hint" id="tri-hint"></p>
   <div class="tri-act" id="tri-act">
+    <div class="seg full tri-cond" id="tri-cond" role="group" aria-label="État voulu">
+      <button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button>
+    </div>
     <div class="tri-main">
       <button class="tri-b b-no" id="tri-no" data-tri="no"><i>✕</i><b>Non</b></button>
       <button class="tri-b b3" data-tri="3"><i>+</i><b>Bonus</b></button>
       <button class="tri-b b2" data-tri="2"><i>♥</i><b>Envie</b></button>
       <button class="tri-b b1" data-tri="1"><i>★</i><b>Indisp.</b></button>
+      <button class="tri-b b-want" data-tri="want"><i>♥</i><b>Je le veux</b></button>
     </div>
     <div class="tri-more">
       <button class="btn ghost" id="tri-undo" data-tri="undo" aria-label="Annuler le dernier choix">↶ Annuler</button>

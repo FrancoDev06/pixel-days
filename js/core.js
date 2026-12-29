@@ -12,7 +12,8 @@ const num = (v) => {   // « 12,50 € » -> 12.5 ; vide -> null
 };
 
 const REGION = { JP: "JAP", EU: "EU", US: "US" };
-const COND = { loose: "Loose", complet: "Complet" };
+// boxed : jeu et boîte, sans notice
+const COND = { loose: "Loose", boxed: "Boxed", complet: "Complet" };
 const PRIO = { 1: "Indispensable", 2: "Envie", 3: "Bonus" };
 const EVENT = "Pixel Days 2027";
 

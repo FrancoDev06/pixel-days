@@ -46,7 +46,7 @@ function priceTable(g, w) {
   };
   return `<div class="price-grid" style="grid-template-columns:auto repeat(${regs.length},1fr)">
     <span class="h l"></span>${regs.map((r) => `<span class="h">${REGION[r]}</span>`).join("")}
-    ${Object.keys(COND).map((c) => `<span class="l">${COND[c]}</span>${regs.map((r) => cell(r, c)).join("")}`).join("")}
+    ${Object.keys(COND).filter((c) => c !== "boxed" || regs.some((r) => g.e?.[r]?.boxed)).map((c) => `<span class="l">${COND[c]}</span>${regs.map((r) => cell(r, c)).join("")}`).join("")}
     ${regs.some((r) => g.pc?.[r]?.new != null) ? `<span class="l">Neuf</span>${regs.map((r) => `<span>${g.pc?.[r]?.new != null ? `<small>PC ${euro(g.pc[r].new)}</small>` : "—"}</span>`).join("")}` : ""}
   </div><p class="legend">eBay : médiane des ventes réussies (~ : annonces en cours) · PC : PriceCharting.</p>`;
 }
@@ -168,8 +168,8 @@ function cibHtml() {
 function initBuy(w) {
   if (SH.buy?.k === SH.g.k) return;
   const cond = SH.buying ? w?.bought_condition || wantCond(w) : wantCond(w);
-  const box = cond === "complet";
-  SH.buy = { k: SH.g.k, box, manual: box && !(SH.buying && w?.no_manual), bought_region: SH.buying ? w?.bought_region : null };
+  const box = cond !== "loose";
+  SH.buy = { k: SH.g.k, box, manual: cond === "complet" && !(SH.buying && w?.no_manual), bought_region: SH.buying ? w?.bought_region : null };
 }
 
 $("#sheet").addEventListener("click", async (e) => {
@@ -182,8 +182,9 @@ $("#sheet").addEventListener("click", async (e) => {
     const field = segBtn.parentElement.dataset.field;
     $$("button", segBtn.parentElement).forEach((b) => b.classList.toggle("active", b === segBtn));
     if (field.startsWith("bought_")) { SH.buy[field] = segBtn.dataset.v; return; }
-    const v = field === "priority" ? +segBtn.dataset.v : segBtn.dataset.v;
-    await editGame(g, { [field]: v });
+    // Toucher la priorité déjà choisie l'enlève : le jeu reste voulu, sans priorité
+    const v = field !== "priority" ? segBtn.dataset.v : +segBtn.dataset.v === prioOf(w) ? null : +segBtn.dataset.v;
+    await editGame(g, field === "condition" ? condFields(v) : { [field]: v });
     return;
   }
   const qp = e.target.closest("[data-qp]");
@@ -244,7 +245,7 @@ $("#sheet").addEventListener("click", async (e) => {
   if (act === "edit-buy") { SH.buying = true; SH.open = "buy"; SH.buy = null; renderSheet(); }
   if (act === "unbuy") {
     if (!confirmTap(e.target.closest("button"), "Appuie à nouveau pour annuler l'achat")) return;
-    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null, no_manual: 0 }, "Achat annulé");
+    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null, no_manual: w?.want_no_manual ?? 0, want_no_manual: null }, "Achat annulé");
   }
 });
 
@@ -255,6 +256,7 @@ async function buy(g, values) {
     bought_condition: SH.buy.box ? "complet" : "loose", no_manual: SH.buy.box && !SH.buy.manual ? 1 : 0,
     bought_region: SH.buy.bought_region || wantRegion(g, w), ...values,
   };
+  if (!w?.bought) changes.want_no_manual = w?.no_manual ? 1 : 0;   // « boxed » voulu : retrouvé si j'annule l'achat
   if (!w) Object.assign(changes, wantAgain(g));
   if (values.stand) await saveSettings({ lastStand: values.stand });
   SH.buying = false;

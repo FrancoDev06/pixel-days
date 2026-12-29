@@ -178,10 +178,11 @@ test("il me reste à trouver : un exemplaire par jeu, au prix max sinon à la co
   const left = run("remaining")();
   assert.equal(left[1].n, 1);                 // Mega Man X et Rockman X : un seul jeu
   assert.equal(left[1].sum, 40);
-  assert.equal(left[2].n, 1);                 // Panzer Dragoon, à la cote eBay du complet JAP
-  assert.equal(left[2].sum, 55);
+  assert.equal(left[2].n, 0);                 // sans priorité n'est pas « envie »
+  assert.equal(left[4].n, 1);                 // Panzer Dragoon, sans priorité, à la cote eBay du complet JAP
+  assert.equal(left[4].sum, 55);
   S.edits.set("9/3", { p: 9, g: 3, bought: 1, bought_at: 1 });
-  assert.equal(run("remaining")()[2].n, 0);
+  assert.equal(run("remaining")()[4].n, 0);
   assert.equal(run("remaining")((g) => g.p === 9)[1].n, 0);
 });
 
@@ -218,6 +219,55 @@ test("trier un par un : sans priorité, tout revoir, ajouter, les mieux notés d
   assert.deepEqual(queue(), [saturn]);           // une seule console
   // Édition voulue montrée en premier : Mega Man X (indispensable) plutôt que Rockman X
   assert.equal(run("triLead")(S.families.get(snes)).t, "Mega Man X");
+});
+
+test("ajouter un par un : voulu sans priorité, annulable, compté sur sa console, exporté tel quel", async () => {
+  const run = withPack(), S = run("S");
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };
+       var DB = { put: async () => {}, del: async () => {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  const list = readFileSync(new URL("../js/list.js", import.meta.url), "utf8");
+  run(/function leftByConsole[\s\S]*?\n}/.exec(list)[0]);
+  const ff7 = S.byKey.get("100151/12"), count = () => run("leftByConsole()").get("SNES");
+  assert.equal(count(), 1);
+  const step = await run("applyAct")(ff7.f, "want", "add");
+  assert.equal(run("wishOf")(ff7).priority, null);
+  assert.equal(run("prioOf")(run("wishOf")(ff7)), 4);
+  assert.equal(run("statusOf")(ff7).label, "Recherché");
+  assert.equal(count(), 2);
+  const item = run("exportPayload")().items[0];
+  assert.equal(item.priority, null);
+  assert.equal(item.removed, undefined);
+  await run("revertStep")(step);
+  assert.equal(run("wishOf")(ff7), null);
+  assert.equal(count(), 1);
+});
+
+test("état voulu : loose, boxed ou complet, au format du PC", async () => {
+  const run = withPack(), S = run("S"), wantCond = run("wantCond");
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };
+       var DB = { put: async () => {}, del: async () => {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  const ff7 = S.byKey.get("100151/12"), pd = S.byKey.get("9/3"), apply = run("applyAct");
+  for (const c of ["loose", "boxed", "complet"]) {
+    const step = await apply(ff7.f, "want", "add", c);
+    assert.equal(wantCond(run("wishOf")(ff7)), c);
+    const item = run("exportPayload")().items[0];
+    assert.deepEqual([item.condition, item.no_manual], [c === "loose" ? "loose" : "complet", c === "boxed" ? 1 : 0]);
+    await run("revertStep")(step);
+  }
+  // Jeu déjà voulu : état gardé si je n'y touche pas, changé même avec « Garder »
+  await apply(pd.f, "2", "new");
+  assert.equal(wantCond(run("wishOf")(pd)), "complet");
+  await apply(pd.f, "skip", "new", "boxed");
+  assert.equal(wantCond(run("wishOf")(pd)), "boxed");
+  // La cote « complet » n'est jamais montrée pour un boxed
+  pd.e = { JP: { complet: [55, 3, 0] } };
+  assert.equal(run("refPrice")(pd), null);
+  // Acheté sans notice : l'exemplaire est « Boxed »
+  assert.equal(run("ownCond")({ condition: "complet", no_manual: 1, bought: 1 }), "Boxed");
 });
 
 test("trier un par un : note minimale, et réinitialiser une console ou tout", () => {
