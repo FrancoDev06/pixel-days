@@ -3,6 +3,7 @@
 
 async function renderSettings() {
   const p = S.pack;
+  $("#app-version").textContent = `Version du ${APP_VERSION}`;
   $("#wifi-addr").value = S.settings.wifi_addr || "";
   $("#wifi-key").value = S.settings.wifi_key || "";
   $("#wifi-covers").checked = !(await DB.count("covers"));
@@ -63,6 +64,30 @@ $("#wifi-sync").addEventListener("click", async (e) => {
   } finally {
     btn.disabled = false;
     refreshAll();
+  }
+});
+
+/* ------------------------------------------------------------------ mise à jour de l'appli */
+// Tous les fichiers de l'appli repris sur le serveur, puis la page rechargée. Seul le cache des fichiers change :
+// les données (IndexedDB) ne sont pas touchées. Un seul échec : rien n'est remplacé.
+async function updateApp() {
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name);
+    const urls = (await cache.keys()).map((r) => r.url).filter((u) => u.startsWith(location.origin));
+    const got = await Promise.all(urls.map(async (u) => {
+      const res = await fetch(u, { cache: "reload" });
+      if (!res.ok) throw new Error(`erreur ${res.status}`);
+      return [u, res];
+    }));
+    for (const [u, res] of got) await cache.put(u, res);
+  }
+}
+$("#app-update").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try { await updateApp(); location.reload(); } catch (err) {
+    btn.disabled = false;
+    toast("Mise à jour impossible : vérifie le réseau", { error: true });
   }
 });
 

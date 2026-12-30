@@ -16,6 +16,7 @@ const REGION = { JP: "JAP", EU: "EU", US: "US" };
 const COND = { loose: "Loose", boxed: "Boxed", complet: "Complet" };
 const PRIO = { 1: "Indispensable", 2: "Envie", 3: "Bonus" };
 const EVENT = "Pixel Days 2027";
+const APP_VERSION = "30 décembre 2026";   // affichée dans Réglages, à changer à chaque publication
 
 // S.pack : contenu importé depuis MobyVault ; S.edits : ce que j'ai modifié sur le téléphone (gardé entre deux imports)
 const S = { pack: null, games: [], byKey: new Map(), edits: new Map(), offers: [], codes: new Map(), settings: {}, view: "list" };

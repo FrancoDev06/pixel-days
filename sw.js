@@ -1,7 +1,8 @@
 "use strict";
 // Hors ligne : l'appli est mise en cache à l'installation et toujours servie depuis le cache. À chaque ouverture avec du
 // réseau, checkUpdate() recharge tous les fichiers d'un coup si l'un a changé, puis la page propose « Recharger ».
-const VERSION = "pixel-days-v6";
+// VERSION changée : la nouvelle version s'installe et les pages ouvertes se rechargent seules, sans rien toucher.
+const VERSION = "pixel-days-v7";
 const SHELL = [
   "index.html", "manifest.webmanifest", "css/app.css",
   "js/core.js", "js/db.js", "js/zip.js", "js/data.js", "js/covers.js", "js/list.js", "js/sheet.js",
@@ -29,8 +30,13 @@ self.addEventListener("install", (e) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k !== VERSION);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    // Page encore sur l'ancienne version : rechargée (sans attendre : la page attend elle-même la fin de l'activation)
+    if (old.length) for (const c of await self.clients.matchAll({ type: "window" })) c.navigate(c.url).catch(() => {});
+  })());
 });
 
 // Mise à jour : à chaque ouverture (avec du réseau), les fichiers de l'appli sont comparés à ceux du serveur. Si l'un a
