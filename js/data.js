@@ -464,11 +464,15 @@ function recentStands(n = 8) {
 const standOrLast = () => S.settings.stand || S.settings.lastStand || "";
 
 /* ------------------------------------------------------------------ rappel d'export */
-// Heures depuis le plus ancien changement pas encore exporté, si c'est 2 h ou plus ; 0 sinon
-function exportDue(now = Date.now() / 1000) {
+// Achats et offres notés au salon, pas encore exportés. Les choix de la wishlist ne comptent pas : préparer sa liste
+// pendant des heures ne doit déclencher aucun rappel
+function salonUnsaved() {
   const since = S.settings.exported_at || 0;
-  let oldest = Infinity;
-  for (const e of S.edits.values()) if ((e.changed_at || 0) > since) oldest = Math.min(oldest, e.changed_at);
-  for (const o of S.offers) if (!o.fromPack && o.at > since) oldest = Math.min(oldest, o.at);
+  return [...[...S.edits.values()].filter((e) => e.bought && e.bought_at && (e.changed_at || 0) > since).map((e) => e.changed_at),
+    ...S.offers.filter((o) => !o.fromPack && o.at > since).map((o) => o.at)];
+}
+// Heures depuis le plus ancien, si c'est 2 h ou plus ; 0 sinon
+function exportDue(now = Date.now() / 1000) {
+  const oldest = Math.min(...salonUnsaved());
   return oldest !== Infinity && now - oldest >= 2 * 3600 ? Math.floor((now - oldest) / 3600) : 0;
 }

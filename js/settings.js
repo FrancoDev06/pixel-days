@@ -140,15 +140,15 @@ async function exportPurchases() {
 }
 
 /* ------------------------------------------------------------------ rappel d'export */
-// Changements pas sauvegardés depuis 2 h ou plus : rappel avec un bouton « Exporter » (au plus toutes les 30 min,
+// Achats ou offres pas sauvegardés depuis 2 h ou plus : rappel avec un bouton « Exporter » (au plus toutes les 30 min,
 // jamais par-dessus un message en cours, qui peut porter un « Annuler »)
 let remindedAt = 0;
 function remindExport() {
   const h = exportDue();
   if (!h || Date.now() - remindedAt < 30 * 60000 || !$("#toast").hidden || document.visibilityState !== "visible") return;
   remindedAt = Date.now();
-  const n = unsavedCount();
-  toast(`⚠ ${n} changement${n > 1 ? "s" : ""} pas sauvegardé${n > 1 ? "s" : ""} depuis ${h} h`, { undo: exportPurchases, label: "Exporter", duration: 12000 });
+  const n = salonUnsaved().length;
+  toast(`⚠ ${n} achat${n > 1 ? "s" : ""} ou offre${n > 1 ? "s" : ""} pas sauvegardé${n > 1 ? "s" : ""} depuis ${h} h`, { undo: exportPurchases, label: "Exporter", duration: 12000 });
 }
 $("#clear-edits").addEventListener("click", async (e) => {
   if (!confirmTap(e.currentTarget, "Appuie à nouveau : tes modifications seront effacées du téléphone")) return;

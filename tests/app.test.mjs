@@ -466,10 +466,12 @@ test("mode stand : offres et achats du stand, stands récents", () => {
   assert.deepEqual([...run("recentStands")()], ["B12", "C3"]);
 });
 
-test("rappel d'export : seulement après 2 h de changements pas sauvegardés", () => {
+test("rappel d'export : seulement pour des achats ou offres pas sauvegardés depuis 2 h", () => {
   const run = withPack(), S = run("S");
   assert.equal(run("exportDue")(10000), 0);
-  S.edits.set("9/3", { p: 9, g: 3, bought: 1, changed_at: 1000 });
+  S.edits.set("9/1", { p: 9, g: 1, added: true, price_max: 60, changed_at: 500 });   // choix de wishlist : jamais de rappel
+  assert.equal(run("exportDue")(500 + 9 * 3600), 0);
+  S.edits.set("9/3", { p: 9, g: 3, bought: 1, bought_at: 1000, changed_at: 1000 });
   assert.equal(run("exportDue")(1000 + 3600), 0);
   assert.equal(run("exportDue")(1000 + 3 * 3600), 3);
   S.settings.exported_at = 2000;
