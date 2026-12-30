@@ -91,12 +91,14 @@ function computeRows() {
     L.fuzzy = false;
     found = list.filter(keepGame);
   }
-  const groups = new Map();
+  // Rangé par console : une ligne par édition, dans sa section (NES PAL, NES USA, Famicom…)
+  const groups = new Map(), split = L.group === "console" && !q;
   for (const g of found) {
-    if (!groups.has(g.f)) groups.set(g.f, []);
-    groups.get(g.f).push(g);
+    const key = split ? `${g.p}|${g.f}` : g.f;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(g);
   }
-  const rows = [...groups].map(([f, items]) => family(f, items));
+  const rows = [...groups.values()].map((items) => family(items[0].f, items));
   if (q) {
     // Ma liste d'abord, puis les titres qui commencent par la recherche
     const mine = (r) => r.items.some((g) => wishOf(g));
@@ -105,12 +107,13 @@ function computeRows() {
     return rows;
   }
   // Sections : priorité (seulement dans ma liste : le catalogue n'en a pas), console ou lettre
+  const order = new Map([...S.plats.values()].map((name, i) => [name, i]));
   L.grouped = L.group === "prio" && L.scope !== "list" ? "alpha" : L.group;
   for (const r of rows) {
-    r.sec = L.grouped === "prio" ? r.prio : L.grouped === "console" ? consoleName(r.lead) : letterOf(r.lead);
+    r.sec = L.grouped === "prio" ? r.prio : L.grouped === "console" ? edLabel(r.lead) : letterOf(r.lead);
   }
   if (L.grouped === "prio") rows.sort((a, b) => (a.prio - b.prio) || byTitle(a, b));
-  else if (L.grouped === "console") rows.sort((a, b) => a.sec.localeCompare(b.sec, "fr") || byTitle(a, b));
+  else if (L.grouped === "console") rows.sort((a, b) => order.get(a.sec) - order.get(b.sec) || byTitle(a, b));
   else rows.sort(byTitle);
   L.sections = true;
   L.counts = {};
@@ -149,7 +152,7 @@ function rowHtml(row, i) {
   const g = row.lead, w = wishOf(g), ref = refPrice(g, w), best = offersOf(g)[0];
   const owned = ownedIn(familyOf(g)).length > 0, allBought = owned && !row.items.some((x) => { const v = wishOf(x); return v && !v.bought; });
   const cls = `${w ? "in" : ""} ${allBought ? "bought" : owned ? "owned" : ""} ${row.prio < 9 ? "p" + row.prio : ""}`;
-  const meta = [!L.plat ? `<span class="con">${esc(consoleName(g))}</span>` : "", g.y ? `<span>${g.y}</span>` : "", editionsHtml(row),
+  const meta = [!L.plat ? `<span class="con">${esc(edLabel(g))}</span>` : "", g.y ? `<span>${g.y}</span>` : "", editionsHtml(row),
     w && !w.bought ? `<span>${COND[wantCond(w)]}</span>` : "",
     w?.tag ? `<span class="tag">${esc(w.tag === EVENT ? "salon" : w.tag)}</span>` : "",
     best ? `<span class="offer-chip ${priceClass(best.price, g, w)}">${euro(best.price)}</span>` : ""].join("");
@@ -162,7 +165,7 @@ function rowHtml(row, i) {
       <span class="g-cov">${coverHtml(g)}${row.prio < 9 && !allBought ? `<span class="prio-dot p${row.prio}"></span>` : ""}
         ${owned ? `<span class="own-dot ${today ? "today" : ""}">✓</span>` : ""}
         ${tagPrice ? `<span class="price-tag ${tagPrice[1]}">${tagPrice[0]}</span>` : ""}</span>
-      ${L.view === "grid" ? `<span class="g-title">${esc(g.t)}</span><span class="g-meta">${!L.plat ? `<span class="con">${esc(consoleName(g))}</span>` : ""}${editionsHtml(row)}</span>` : ""}</button>`;
+      ${L.view === "grid" ? `<span class="g-title">${esc(g.t)}</span><span class="g-meta">${!L.plat ? `<span class="con">${esc(edLabel(g))}</span>` : ""}${editionsHtml(row)}</span>` : ""}</button>`;
   }
   const prices = allBought && w?.price_paid != null
     ? `<span class="ref good">${euro(w.price_paid)}</span><span class="lbl">payé</span>`
@@ -292,8 +295,9 @@ function leftByConsole() {
   return left;
 }
 function renderToolbar() {
-  // Bouton étroit : la région au-dessus du nom, pour qu'elle ne soit jamais coupée
-  const [, name, reg] = /^(.*?)(?: (PAL|USA|JAP))?$/.exec(L.plat ? platLabel(L.plat) : "Toutes");
+  // Bouton étroit : « NES PAL » en entier ; nom long : la région au-dessus, pour qu'elle ne soit jamais coupée
+  const full = L.plat ? platLabel(L.plat) : "Toutes";
+  const [, name, reg] = full.length < 9 ? [full, full] : /^(.*?)(?: (PAL|USA|JAP))?$/.exec(full);
   $("#f-plat-name").textContent = name;
   $("#f-plat small").textContent = reg ? `Console ${reg}` : "Console";
   $("#f-plat").classList.toggle("active", !!L.plat);

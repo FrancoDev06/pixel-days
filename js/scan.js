@@ -129,7 +129,7 @@ function renderBatch() {
       : best ? `<span class="ref">${euro(best.price)}</span>` : "";
     const k = (st.wanted || g).k;
     return `<div class="b-item st-${st.k}" data-k="${k}" role="button" tabindex="0">${coverHtml(g)}
-      <span class="g-main"><span class="g-title">${esc(g.t)}</span><span class="g-meta"><span class="con">${esc(consoleName(g))}</span></span>${statusPill(st)}</span>
+      <span class="g-main"><span class="g-title">${esc(g.t)}</span><span class="g-meta"><span class="con">${esc(edLabel(g))}</span></span>${statusPill(st)}</span>
       <span class="g-prices">${price}${st.k === "want" ? quickActsHtml(k) : ""}</span></div>`;
   }).join("");
   $("#batch-list").innerHTML = html;

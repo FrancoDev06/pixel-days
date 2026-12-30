@@ -71,7 +71,7 @@ function renderSheet() {
       <button class="cover" data-cover="${g.k}" data-act="zoom"><span class="nc">${esc(g.t)}</span></button>
       <div>
         <h1>${esc(g.t)}</h1>
-        <div class="g-meta"><span>${esc(consoleName(g))}</span>${g.y ? `<span>${g.y}</span>` : ""}${fam.length < 2 ? regionBadge(edRegion(g)) : ""}
+        <div class="g-meta"><span>${esc(edLabel(g))}</span>${g.y ? `<span>${g.y}</span>` : ""}${fam.length < 2 ? regionBadge(edRegion(g)) : ""}
           ${w?.tag ? `<span class="tag">${esc(w.tag)}</span>` : ""}</div>
         <div class="sh-actions">
           <button class="btn" data-act="seller">👁 Mode vendeur</button>

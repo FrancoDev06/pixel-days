@@ -94,6 +94,8 @@ const edRegion = (g) => platRegion(g.p) || g.r?.[0] || null;
 const consoleName = (g) => S.consoles.get(g.c)?.name || platName(g.p);
 // Console choisie (c : clé de S.plats, vide pour toutes) : son nom, et les éditions d'un jeu qui y sont sorties
 const platLabel = (c) => S.plats.get(c) || "cette console";
+// Console d'une édition, région comprise (« NES PAL ») ; consoleName, sans région, sert à la vidéo et au bilan
+const edLabel = (g) => S.plats.get(String(g.p)) || platName(g.p);
 const onPlat = (g, c) => !c || String(g.p) === c;
 const editionsOn = (fam, c) => c ? fam.filter((g) => onPlat(g, c)) : fam;
 // Les autres éditions de ce jeu sur cette console, et celles que j'ai déjà

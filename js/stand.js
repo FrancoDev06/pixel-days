@@ -96,7 +96,7 @@ function lotHtml() {
       const w = wishOf(g), ref = refPrice(g, w);
       return `<button class="lot-item ${on ? "on" : ""}" data-i="${i}">${coverHtml(g)}
         <span class="g-main"><span class="g-title">${esc(g.t)}</span>
-          <span class="g-meta"><span class="con">${esc(consoleName(g))}</span>${regionBadge(wantRegion(g, w))}<span>${COND[wantCond(w)]}</span>${ref ? `<span>cote ${euro(ref.v)}</span>` : ""}</span></span>
+          <span class="g-meta"><span class="con">${esc(edLabel(g))}</span>${regionBadge(wantRegion(g, w))}<span>${COND[wantCond(w)]}</span>${ref ? `<span>cote ${euro(ref.v)}</span>` : ""}</span></span>
         <span class="lot-share" data-share="${i}">—</span></button>`;
     }).join("")}</div>
     <label class="field"><span>Stand</span><input id="lot-stand" value="${esc(standOrLast())}" autocomplete="off"></label>
