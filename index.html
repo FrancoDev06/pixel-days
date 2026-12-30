@@ -50,8 +50,8 @@
       <div class="seg" id="f-region">
         <button class="active" data-v="">Toutes</button><button data-v="JP">JAP</button><button data-v="EU">EU</button><button data-v="US">US</button>
       </div>
-      <div class="seg" id="f-cond">
-        <button class="active" data-v="">Tous états</button><button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button>
+      <div class="seg full" id="f-cond">
+        <button class="active" data-v="">Tous</button><button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button><button data-v="cartmod">Cartmod</button>
       </div>
       <div class="seg full" id="f-prio">
         <button class="active" data-v="">Toutes</button><button data-v="1">Indisp.</button><button data-v="2">Envie</button><button data-v="3">Bonus</button><button data-v="4">Sans</button>
@@ -225,8 +225,9 @@
   <div class="tri-stage" id="tri-stage"></div>
   <p class="tri-hint" id="tri-hint"></p>
   <div class="tri-act" id="tri-act">
+    <div class="tri-grid" id="tri-grid" role="group" aria-label="Région et état voulus"></div>
     <div class="seg full tri-cond" id="tri-cond" role="group" aria-label="État voulu">
-      <button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button>
+      <button data-v="loose">Loose</button><button data-v="boxed">Boxed</button><button data-v="complet">Complet</button><button data-v="cartmod">Cartmod</button>
     </div>
     <div class="tri-main">
       <button class="tri-b b-no" id="tri-no" data-tri="no"><i>✕</i><b>Non</b></button>

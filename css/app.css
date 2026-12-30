@@ -389,7 +389,7 @@ h2.sec { margin: 20px 2px 10px; display: flex; align-items: baseline; gap: 8px; 
 .scan-result > .st-pill { align-self: flex-start; font-size: 13px; padding: 3px 10px; }
 
 /* ---------- achat : jeu, boîte, notice ---------- */
-.cib { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cib { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .cib > * { display: grid; place-items: center; min-height: 46px; border-radius: 12px; font-weight: 600; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
 .cib .on { color: var(--text); border-color: rgba(62, 232, 165, .55); background: rgba(62, 232, 165, .12); }
 .cib .fixed { opacity: .8; }
@@ -847,3 +847,19 @@ h2.sec { font: 600 18px var(--pixel); }
 .tri-reset:disabled { opacity: .4; }
 .tri-reset.danger { background: color-mix(in srgb, var(--err) 16%, var(--bg-2)); border-color: var(--err); }
 @media (max-height: 640px) { .tri-b { min-height: 60px; } .tri-hint { display: none; } .tri-cov .cover { height: clamp(100px, 100dvh - 500px, 260px); } }
+
+/* Tri, ajout : prix par région (colonnes) et par état (lignes) */
+.tri-act.adding .tri-cond, .tri-act:not(.adding) .tri-grid { display: none; }
+.tri-prices { display: grid; gap: 5px; align-items: center; }
+.tri-prices > span { font-size: 12.5px; color: var(--muted); padding-right: 4px; }
+.tri-prices > b { font-size: 11.5px; text-align: center; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tri-prices button { min-height: 40px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font: 600 14px/1.1 var(--mono); }
+.tri-prices button small { display: block; margin-top: 2px; font-size: 9.5px; font-weight: 500; color: var(--faint); }
+.tri-prices button.none { color: var(--faint); }
+.tri-prices button.on { color: var(--ok); border-color: var(--ok); background: rgba(62, 232, 165, .14); }
+.tri-prices input { width: 100%; min-width: 0; height: 40px; padding: 0 6px; text-align: center; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--ok); color: var(--text); font: 600 15px var(--mono); }
+.tri-prices input:disabled { opacity: .35; border-color: var(--border); }
+.tri-b.b-want.off { opacity: .5; }
+.tri.adding .tri-cov .cover { height: clamp(90px, 100dvh - 665px, 300px); }
+/* Écran large (PC) : tri centré */
+@media (min-width: 900px) { .tri-top, .tri-bar, .tri-sub, .tri-prog, .tri-act { width: 100%; max-width: 760px; margin-inline: auto; } }

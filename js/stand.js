@@ -124,7 +124,8 @@ async function lotBuy() {
   for (let i = 0; i < sel.length; i++) {
     const g = sel[i], w = wishOf(g);
     befores.push([g, await putEdit(g, { ...(w ? {} : wantAgain(g)), bought: 1, bought_at: at, price_paid: parts[i],
-      bought_condition: condFields(wantCond(w)).condition, no_manual: condFields(wantCond(w)).no_manual, want_no_manual: w?.no_manual ? 1 : 0, bought_region: wantRegion(g, w), stand,
+      bought_condition: condFields(wantCond(w)).condition, no_manual: condFields(wantCond(w)).no_manual, repro: condFields(wantCond(w)).repro,
+      want_no_manual: w?.no_manual ? 1 : 0, want_repro: w?.repro ? 1 : 0, bought_region: wantRegion(g, w), stand,
       note: `lot de ${sel.length} jeux : ${euro(total)}` })]);
   }
   if (stand) await saveSettings({ lastStand: stand });

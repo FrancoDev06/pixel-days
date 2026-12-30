@@ -46,7 +46,7 @@ function priceTable(g, w) {
   };
   return `<div class="price-grid" style="grid-template-columns:auto repeat(${regs.length},1fr)">
     <span class="h l"></span>${regs.map((r) => `<span class="h">${REGION[r]}</span>`).join("")}
-    ${Object.keys(COND).filter((c) => c !== "boxed" || regs.some((r) => g.e?.[r]?.boxed)).map((c) => `<span class="l">${COND[c]}</span>${regs.map((r) => cell(r, c)).join("")}`).join("")}
+    ${Object.keys(COND).filter((c) => c !== "cartmod" && (c !== "boxed" || regs.some((r) => g.e?.[r]?.boxed))).map((c) => `<span class="l">${COND[c]}</span>${regs.map((r) => cell(r, c)).join("")}`).join("")}
     ${regs.some((r) => g.pc?.[r]?.new != null) ? `<span class="l">Neuf</span>${regs.map((r) => `<span>${g.pc?.[r]?.new != null ? `<small>PC ${euro(g.pc[r].new)}</small>` : "—"}</span>`).join("")}` : ""}
   </div><p class="legend">eBay : médiane des ventes réussies (~ : annonces en cours) · PC : PriceCharting.</p>`;
 }
@@ -156,20 +156,22 @@ function renderSheet() {
 
 // Ce que j'achète : le jeu, avec ou sans boîte, avec ou sans notice (complet = boîte + notice ; boîte seule = sans notice)
 function cibHtml() {
-  const { box, manual } = SH.buy;
+  const { box, manual, repro } = SH.buy;
   return `<div class="cib" role="group" aria-label="Ce que j'achète">
       <span class="on fixed">✓ Jeu</span>
       <button class="${box ? "on" : ""}" data-cib="box" aria-pressed="${box}">${box ? "✓ " : ""}Boîte</button>
       <button class="${manual ? "on" : ""}" data-cib="manual" aria-pressed="${manual}">${manual ? "✓ " : ""}Notice</button>
+      <button class="${repro ? "on" : ""}" data-cib="repro" aria-pressed="${repro}">${repro ? "✓ " : ""}Cartmod</button>
     </div>
-    <p class="legend">${box && manual ? "Complet" : box ? "En boîte, sans notice" : manual ? "Loose avec sa notice (compté loose)" : "Loose : le jeu seul"}</p>`;
+    <p class="legend">${repro ? "Cartmod : une reproduction, pas un original" : box && manual ? "Complet" : box ? "En boîte, sans notice" : manual ? "Loose avec sa notice (compté loose)" : "Loose : le jeu seul"}</p>`;
 }
 // Les choix d'achat (boîte, notice, édition) restent locaux jusqu'à « Valider l'achat » ; gardés quand la fiche est redessinée
 function initBuy(w) {
   if (SH.buy?.k === SH.g.k) return;
   const cond = SH.buying ? w?.bought_condition || wantCond(w) : wantCond(w);
-  const box = cond !== "loose";
-  SH.buy = { k: SH.g.k, box, manual: cond === "complet" && !(SH.buying && w?.no_manual), bought_region: SH.buying ? w?.bought_region : null };
+  const box = cond !== "loose" && cond !== "cartmod";
+  SH.buy = { k: SH.g.k, box, manual: cond === "complet" && !(SH.buying && w?.no_manual),
+    repro: SH.buying ? !!w?.repro : cond === "cartmod", bought_region: SH.buying ? w?.bought_region : null };
 }
 
 $("#sheet").addEventListener("click", async (e) => {
@@ -245,24 +247,25 @@ $("#sheet").addEventListener("click", async (e) => {
   if (act === "edit-buy") { SH.buying = true; SH.open = "buy"; SH.buy = null; renderSheet(); }
   if (act === "unbuy") {
     if (!confirmTap(e.target.closest("button"), "Appuie à nouveau pour annuler l'achat")) return;
-    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null, no_manual: w?.want_no_manual ?? 0, want_no_manual: null }, "Achat annulé");
+    await editGame(g, { bought: 0, price_paid: null, bought_at: null, bought_condition: null, bought_region: null, no_manual: w?.want_no_manual ?? 0, want_no_manual: null,
+      repro: w?.want_repro ?? 0, want_repro: null }, "Achat annulé");
   }
 });
 
 async function buy(g, values) {
-  const w = wishOf(g);
+  const w = wishOf(g), fix = SH.buying && w?.bought;   // fix : exemplaire déjà à moi, corrigé (sans date d'achat, il n'entre pas dans le budget)
   const changes = {
-    bought: 1, bought_at: SH.buying && w?.bought_at ? w.bought_at : Date.now() / 1000,
-    bought_condition: SH.buy.box ? "complet" : "loose", no_manual: SH.buy.box && !SH.buy.manual ? 1 : 0,
+    bought: 1, bought_at: fix ? w.bought_at ?? null : Date.now() / 1000,
+    bought_condition: SH.buy.box ? "complet" : "loose", no_manual: SH.buy.box && !SH.buy.manual ? 1 : 0, repro: SH.buy.repro ? 1 : 0,
     bought_region: SH.buy.bought_region || wantRegion(g, w), ...values,
   };
-  if (!w?.bought) changes.want_no_manual = w?.no_manual ? 1 : 0;   // « boxed » voulu : retrouvé si j'annule l'achat
+  if (!w?.bought) Object.assign(changes, { want_no_manual: w?.no_manual ? 1 : 0, want_repro: w?.repro ? 1 : 0 });   // « boxed » ou « cartmod » voulu : retrouvé si j'annule l'achat
   if (!w) Object.assign(changes, wantAgain(g));
   if (values.stand) await saveSettings({ lastStand: values.stand });
   SH.buying = false;
   SH.open = null;
   SH.buy = null;
-  await editGame(g, changes, `✓ ${g.t} acheté${changes.price_paid != null ? ` ${euro(changes.price_paid)}` : ""}`);
+  await editGame(g, changes, fix ? `✓ ${g.t} modifié` : `✓ ${g.t} acheté${changes.price_paid != null ? ` ${euro(changes.price_paid)}` : ""}`);
   if (navigator.vibrate) navigator.vibrate(40);
 }
 

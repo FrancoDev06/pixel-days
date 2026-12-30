@@ -40,8 +40,13 @@ function setPack(pack) {
   }
   // Consoles à choisir (liste, tri) : une par région, « SNES PAL », « SNES USA », « Super Famicom »… rangées par famille puis région
   const rank = (p) => ({ EU: 0, US: 1 })[platRegion(p.id)] ?? 2, fam = (p) => S.consoles.get(p.moby || String(p.id)).name;
-  S.plats = new Map([...(pack?.platforms || [])].sort((a, b) => fam(a).localeCompare(fam(b), "fr") || rank(a) - rank(b))
+  // Une console dont le pack n'a que mes jeux possédés (alerte « déjà à toi ») n'est pas proposée
+  const open = new Set(S.games.filter((g) => !g.w?.bought).map((g) => g.p));
+  S.plats = new Map((pack?.platforms || []).filter((p) => open.has(p.id)).sort((a, b) => fam(a).localeCompare(fam(b), "fr") || rank(a) - rank(b))
     .map((p) => [String(p.id), p.name.replace("Super Nintendo", "SNES").replace(/\s*\((JAP|USA|PAL)\)$/, " $1")]));
+  // Toutes les régions d'une console à la fois (tri) : « m:SNES » → « SNES · toutes régions »
+  S.fams = new Map([...S.consoles].filter(([, c]) => c.ids.filter((id) => open.has(id)).length > 1)
+    .map(([key, c]) => [`m:${key}`, `${c.name.replace("Super Nintendo", "SNES")} · toutes régions`]));
   for (const g of S.games) {
     g.c = S.platforms.get(g.p)?.moby || String(g.p);
     // fa : jeu commun aux éditions, calculé par MobyVault (même fiche MobyGames, sinon même titre)
@@ -93,27 +98,29 @@ function platRegion(p) {
 const edRegion = (g) => platRegion(g.p) || g.r?.[0] || null;
 const consoleName = (g) => S.consoles.get(g.c)?.name || platName(g.p);
 // Console choisie (c : clé de S.plats, vide pour toutes) : son nom, et les éditions d'un jeu qui y sont sorties
-const platLabel = (c) => S.plats.get(c) || "cette console";
+const platLabel = (c) => S.plats.get(c) || S.fams.get(c) || "cette console";
 // Console d'une édition, région comprise (« NES PAL ») ; consoleName, sans région, sert à la vidéo et au bilan
 const edLabel = (g) => S.plats.get(String(g.p)) || platName(g.p);
-const onPlat = (g, c) => !c || String(g.p) === c;
+const onPlat = (g, c) => !c || String(g.p) === c || `m:${g.c}` === c;
 const editionsOn = (fam, c) => c ? fam.filter((g) => onPlat(g, c)) : fam;
 // Les autres éditions de ce jeu sur cette console, et celles que j'ai déjà
 const familyOf = (g) => S.families.get(g.f) || [g];
 const ownedIn = (list) => list.map((x) => [x, wishOf(x)]).filter(([, w]) => w?.bought);
-// État d'un exemplaire possédé : complet, en boîte sans notice, loose
-const ownCond = (w) => (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? COND.boxed : COND.complet) : COND.loose;
+// État d'un exemplaire possédé : cartmod, complet, en boîte sans notice, loose
+const ownCond = (w) => w.repro ? COND.cartmod : (w.bought_condition || w.condition) === "complet" ? (w.no_manual ? COND.boxed : COND.complet) : COND.loose;
 // 1 indispensable, 2 envie, 3 bonus, 4 voulu sans priorité (rien de choisi)
 const prioOf = (w) => +(w?.priority || 4);
 // Console d'une seule région (SNES PAL, Super Famicom…) : l'édition est celle de la console, jamais un autre choix
 const wantRegion = (g, w) => platRegion(g.p) || w?.region || (g.r?.length && !g.r.includes(S.pack.preferred) ? g.r[0] : S.pack?.preferred || "EU");
-// État voulu : loose, boxed ou complet. Comme sur le PC, « boxed » est enregistré « complet » + no_manual.
-// (jeu acheté : no_manual parle de l'exemplaire acheté, pas de ce que je cherchais)
-const wantCond = (w) => w?.condition === "complet" && w.no_manual && !w.bought ? "boxed" : w?.condition || "loose";
-const condFields = (state) => ({ condition: state === "loose" ? "loose" : "complet", no_manual: state === "boxed" ? 1 : 0 });
+// État voulu : loose, boxed, complet ou cartmod. Comme sur le PC, « boxed » est enregistré « complet » + no_manual,
+// « cartmod » : « loose » + repro. (jeu acheté : no_manual et repro parlent de l'exemplaire acheté, pas de ce que je cherchais)
+const wantCond = (w) => w?.repro && !w.bought ? "cartmod" : w?.condition === "complet" && w.no_manual && !w.bought ? "boxed" : w?.condition || "loose";
+const condFields = (state) => ({ condition: state === "loose" || state === "cartmod" ? "loose" : "complet",
+  no_manual: state === "boxed" ? 1 : 0, repro: state === "cartmod" ? 1 : 0 });
 
 // Prix de référence : médiane eBay de l'édition et de l'état voulus, sinon PriceCharting, sinon prix net du PC
 function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w)) {
+  if (cond === "cartmod" || (w?.bought && w.repro)) return null;   // les cotes sont celles des originaux
   const e = g.e?.[region]?.[cond];
   if (e) return { v: e[0], src: e[2] ? "eBay (annonces)" : "eBay", n: e[1] };
   const pc = g.pc?.[region]?.[cond];
@@ -211,7 +218,8 @@ function purchases() {
 /* ------------------------------------------------------------------ « est-ce que je l'ai déjà ? » */
 // Acheté au salon : avec le téléphone, ou rapporté par le PC moins de 4 jours après l'achat
 function boughtHere(g) {
-  if (S.edits.get(g.k)?.bought) return true;
+  const e = S.edits.get(g.k);
+  if (e?.bought && e.bought_at) return true;   // sans date : jeu déjà à moi, seulement corrigé ici
   const w = wishOf(g);
   return !!(w?.bought && w.bought_at && Date.now() / 1000 - w.bought_at < 4 * 86400);
 }

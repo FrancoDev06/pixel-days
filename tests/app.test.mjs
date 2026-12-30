@@ -278,6 +278,33 @@ test("consoles par région : SNES PAL et Super Famicom ont chacune leur liste et
   assert.ok(queue(SFC).includes(rock.f));
 });
 
+test("ajouter par région et par état : seulement les cases touchées, chacune dans son état", async () => {
+  const run = withPack(), S = run("S"), TR = (run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };
+       var DB = { put: async () => {}, del: async () => {} };`), run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8")), run("TR"));
+  run(/function leftByConsole[\s\S]*?\n}/.exec(readFileSync(new URL("../js/list.js", import.meta.url), "utf8"))[0]);
+  const mmx = S.byKey.get("100153/7"), rock = S.byKey.get("100151/-8"), wishOf = run("wishOf"), wantCond = run("wantCond");
+  assert.equal(S.fams.get("m:SNES"), "SNES · toutes régions");
+  assert.deepEqual([...run("consoleChoices()")].map(([c]) => c), ["9", "m:SNES", "100153", "100151"]);
+  assert.equal(run("leftByConsole()").get("m:SNES"), 1);      // PAL et JAP : un seul jeu
+  for (const g of [mmx, rock]) await run("putEdit")(g, { removed: 1 });
+  Object.assign(TR, { mode: "add", c: "m:SNES" });
+  assert.ok([...run("triQueue()")].includes(mmx.f));
+  assert.equal([...run("triFam")(mmx.f)].length, 2);
+  // PAL complet et JAP cartmod
+  const step = await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", { c: "complet", price: "12,50" }], ["100151/-8", { c: "cartmod", price: "" }]])`), "m:SNES");
+  assert.deepEqual([wantCond(wishOf(mmx)), wantCond(wishOf(rock))], ["complet", "cartmod"]);
+  assert.equal(wishOf(mmx).price_max, 12.5);                  // mon prix, tapé sur la grille
+  assert.equal(run("exportPayload")().items.find((i) => i.g === 7).price_max, 12.5);
+  assert.equal(S.edits.get("100151/-8").price_max, undefined);
+  await run("revertStep")(step);
+  // PAL seul : l'édition JAP n'est pas voulue
+  await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", { c: "boxed", price: "" }]])`), "m:SNES");
+  assert.equal(wantCond(wishOf(mmx)), "boxed");
+  assert.equal(wishOf(rock), null);
+  assert.ok(![...run("triQueue()")].includes(mmx.f));
+});
+
 test("état voulu : loose, boxed ou complet, au format du PC", async () => {
   const run = withPack(), S = run("S"), wantCond = run("wantCond");
   run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
@@ -285,11 +312,12 @@ test("état voulu : loose, boxed ou complet, au format du PC", async () => {
        var DB = { put: async () => {}, del: async () => {} };`);
   run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
   const ff7 = S.byKey.get("100151/12"), pd = S.byKey.get("9/3"), apply = run("applyAct");
-  for (const c of ["loose", "boxed", "complet"]) {
+  for (const c of ["loose", "boxed", "complet", "cartmod"]) {
     const step = await apply(ff7.f, "want", "add", c);
     assert.equal(wantCond(run("wishOf")(ff7)), c);
     const item = run("exportPayload")().items[0];
-    assert.deepEqual([item.condition, item.no_manual], [c === "loose" ? "loose" : "complet", c === "boxed" ? 1 : 0]);
+    assert.deepEqual([item.condition, item.no_manual, item.repro],
+      [c === "loose" || c === "cartmod" ? "loose" : "complet", c === "boxed" ? 1 : 0, c === "cartmod" ? 1 : 0]);
     await run("revertStep")(step);
   }
   // Jeu déjà voulu : état gardé si je n'y touche pas, changé même avec « Garder »
@@ -302,6 +330,15 @@ test("état voulu : loose, boxed ou complet, au format du PC", async () => {
   assert.equal(run("refPrice")(pd), null);
   // Acheté sans notice : l'exemplaire est « Boxed »
   assert.equal(run("ownCond")({ condition: "complet", no_manual: 1, bought: 1 }), "Boxed");
+  // Cartmod : jamais la cote d'un original, voulu ou possédé
+  pd.e = { JP: { loose: [20, 3, 0], complet: [55, 3, 0] } };
+  await apply(pd.f, "skip", "new", "cartmod");
+  assert.equal(run("refPrice")(pd), null);
+  assert.equal(run("ownCond")({ condition: "loose", repro: 1, bought: 1 }), "Cartmod");
+  // Jeu déjà à moi, état corrigé sans date d'achat : ni « acheté au salon », ni dans le budget
+  await run("putEdit")(pd, { bought: 1, bought_at: null, bought_condition: "loose", repro: 1 });
+  assert.equal(run("statusOf")(pd).k, "own");
+  assert.equal(run("purchases()").length, 0);
 });
 
 test("trier un par un : note minimale, et réinitialiser une console ou tout", () => {

@@ -6,7 +6,7 @@
 // « Mes choix » montre ce qui a été décidé depuis l'ouverture, modifiable jeu par jeu ; ⟲ réinitialise une console ou tout.
 
 const TR = { mode: "new", c: "", min: 0, queue: [], i: 0, undo: [], busy: false, changed: false, skipped: false,
-  cond: "loose", condSet: false };   // état voulu affiché ; condSet : touché pour ce jeu
+  cond: "loose", condSet: false, picks: new Map() };   // état voulu affiché ; condSet : touché pour ce jeu ; picks : cases touchées en ajout (édition → { c: état, price: mon prix tapé })
 
 // Éditions voulues et pas encore achetées d'un jeu
 const wantedIn = (fam) => fam.filter((x) => { const w = wishOf(x); return w && !w.bought; });
@@ -49,7 +49,7 @@ function triCounts() {
   let skipped = 0;
   for (const [f, fam] of S.families) {
     if (!triScoreOk(fam)) continue;
-    for (const c of new Set(fam.map((g) => String(g.p)))) if (triKeep(f, fam, TR.mode, seen, TR.skipped, c)) n.set(c, (n.get(c) || 0) + 1);
+    for (const c of new Set([...fam.map((g) => String(g.p)), `m:${fam[0].c}`])) if (triKeep(f, fam, TR.mode, seen, TR.skipped, c)) n.set(c, (n.get(c) || 0) + 1);
     if (TR.mode === "add" && !TR.skipped && !triKeep(f, fam, "add", seen, false) && triKeep(f, fam, "add", seen, true)) skipped++;
   }
   n.skipped = skipped;
@@ -170,9 +170,20 @@ function renderTriHead() {
 // Menu des consoles : entre parenthèses, le nombre de jeux que je veux (pas encore achetés), tenu à jour à chaque choix
 function renderTriConsoles() {
   const want = leftByConsole();
-  const opts = [...S.plats].filter(([c]) => want.get(c) || TR.todo?.get(c) || c === TR.c);
+  const opts = consoleChoices().filter(([c]) => want.get(c) || TR.todo?.get(c) || c === TR.c);
   $("#tri-console").innerHTML = `<option value="">Toutes les consoles (${fmt(want.total)})</option>`
     + opts.map(([c, name]) => `<option value="${esc(c)}" ${c === TR.c ? "selected" : ""}>${esc(name)} (${fmt(want.get(c) || 0)})</option>`).join("");
+}
+// Chaque console : toutes régions d'abord, puis région par région
+function consoleChoices() {
+  const out = [], done = new Set();
+  for (const [c, name] of S.plats) {
+    const m = `m:${S.platforms.get(+c)?.moby || c}`;
+    if (S.fams.has(m) && !done.has(m)) out.push([m, S.fams.get(m)]);
+    done.add(m);
+    out.push([c, name]);
+  }
+  return out;
 }
 
 // Compteurs de la session : ★ 2 ♥ 5 + 1 ✕ 3
@@ -215,6 +226,40 @@ function pickCond(v) {
   const eds = $("#tri-card .tri-eds"), f = TR.queue[TR.i];
   if (eds && f) eds.innerHTML = edsHtml(triFam(f));
 }
+// En ajout : les prix de chaque région (colonnes) dans chaque état (lignes). Toucher une case choisit cette édition dans
+// cet état ; une seule case par région, autant de régions que je veux. Sans prix connu, la case se choisit quand même.
+function gridHtml(eds) {
+  const order = [...S.plats.keys()], cols = [...eds].sort((a, b) => order.indexOf(String(a.p)) - order.indexOf(String(b.p)));
+  const cell = (x, c) => {
+    const ref = refPrice(x, null, c, wantRegion(x, null)), on = TR.picks.get(x.k)?.c === c;
+    return `<button class="${on ? "on" : ""} ${ref ? "" : "none"}" data-pick="${esc(x.k)}" data-c="${c}" aria-pressed="${on}"
+      aria-label="${esc(edLabel(x))}, ${COND[c]}${ref ? `, ${euro(Math.round(ref.v))}` : ", prix inconnu"}">${ref ? euro(Math.round(ref.v)) : on ? "✓" : "—"}${ref?.n ? `<small>${ref.n} vu${ref.n > 1 ? "s" : ""}</small>` : ""}</button>`;
+  };
+  return `<div class="tri-prices" style="grid-template-columns:auto repeat(${cols.length}, 1fr)"><span></span>${cols.map((x) => `<b>${esc(edLabel(x))}</b>`).join("")}
+    ${Object.keys(COND).map((c) => `<span>${COND[c]}</span>${cols.map((x) => cell(x, c)).join("")}`).join("")}
+    <span>Mon prix</span>${cols.map((x) => { const p = TR.picks.get(x.k);
+      return `<input data-price="${esc(x.k)}" inputmode="decimal" autocomplete="off" placeholder="€" value="${esc(p?.price ?? "")}" ${p ? "" : "disabled"} aria-label="Mon prix, ${esc(edLabel(x))}">`; }).join("")}</div>`;
+}
+function renderPicks() {
+  const f = TR.queue[TR.i], n = TR.picks.size;
+  $("#tri-grid").innerHTML = f && TR.mode === "add" ? gridHtml(triFam(f)) : "";
+  $("#tri-act .b-want").classList.toggle("off", !n);
+  $("#tri-act .b-want b").textContent = !n ? "Touche un prix" : n > 1 ? `Je les veux (${n})` : "Je le veux";
+}
+function pickCell(k, c) {
+  const p = TR.picks.get(k);
+  if (p?.c === c) TR.picks.delete(k); else TR.picks.set(k, { c, price: p?.price ?? "" });
+  if (navigator.vibrate) navigator.vibrate(8);
+  renderPicks();
+}
+// « Je le veux » demande au moins une case
+function needPick(act) {
+  if (act !== "want" || TR.mode !== "add") return false;
+  if ([...TR.picks.values()].some((p) => p.price.trim() && !(num(p.price) >= 0))) { toast("Prix illisible", { error: true }); return true; }
+  if (TR.picks.size) return false;
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);   // le bouton dit déjà « Touche un prix »
+  return true;
+}
 function triCardHtml(f, back) {
   const fam = S.families.get(f), eds = triFam(f), g = triLead(eds), w = wishOf(g), add = TR.mode === "add";
   if (back) return `<article class="tri-card back" aria-hidden="true"><div class="tri-cov">${coverHtml(g)}</div><h3>${esc(g.t)}</h3></article>`;
@@ -229,7 +274,7 @@ function triCardHtml(f, back) {
         <span class="tri-stamp" id="tri-stamp"></span></div>
       <h3>${esc(g.t)}</h3>
       ${info ? `<p class="muted small">${esc(info)}</p>` : ""}
-      <div class="tri-eds">${edsHtml(eds)}</div>
+      ${add ? "" : `<div class="tri-eds">${edsHtml(eds)}</div>`}
       ${skipped ? `<p class="muted small">Écarté pour l'instant</p>` : ""}
       ${owned.length ? `<p class="tri-own">✓ Tu as déjà : ${owned.map(([x, xw]) => `${REGION[edRegion(x)] || ""} ${ownCond(xw).toLowerCase()}`.trim()).join(", ")}</p>` : ""}
       ${w?.price_max != null ? `<p class="muted small">Prix max : ${euro(w.price_max)}</p>` : ""}
@@ -249,6 +294,7 @@ function renderTri() {
   const next = TR.queue[TR.i + 1], add = TR.mode === "add", g = triLead(triFam(f)), w = wishOf(g);
   TR.cond = add ? (COND[S.settings.tri_cond] ? S.settings.tri_cond : "loose") : wantCond(w);
   TR.condSet = false;
+  TR.picks = new Map();
   renderTriCond();
   $("#tri-stage").innerHTML = (next ? triCardHtml(next, true) : "") + triCardHtml(f);
   $$("#tri-stage [data-cover]").forEach(fillCover);
@@ -256,8 +302,10 @@ function renderTri() {
   $$("#tri-act [data-tri]").forEach((b) => b.classList.toggle("cur", b.dataset.tri === p));
   $("#tri-skip").textContent = TRI_ACTS[TR.mode].skip + " ↓";
   $("#tri-no b").textContent = TRI_ACTS[TR.mode].no;
+  $("#tri").classList.toggle("adding", add);
   $("#tri-act").classList.toggle("adding", add);
-  $("#tri-hint").textContent = add ? "← non · → je le veux · ↓ plus tard · jaquette touchée : vidéo"
+  renderPicks();
+  $("#tri-hint").textContent = add ? "touche un prix, puis → je le veux · ← non · ↓ plus tard"
     : "← non · → envie · ↑ indisp. · ↓ plus tard · jaquette touchée : vidéo";
   bindSwipe($("#tri-card"), g);
 }
@@ -276,17 +324,22 @@ function renderTriDone() {
 
 /* ------------------------------------------------------------------ décisions */
 // Applique un choix à un jeu dans un passage ; renvoie de quoi l'annuler
-// cond : état voulu (en ajout), ou null pour laisser celui du jeu
+// cond : état voulu, ou null pour laisser celui du jeu ; en ajout, les cases choisies (Map édition → { c: état, price: mon prix })
 // c : console du tri ; seules ses éditions changent (toutes les éditions du jeu si c est vide)
 async function applyAct(f, act, mode, cond = null, c = "") {
   const fam = triFam(f, c), step = { f, act, mode, cond, c, edits: [], seen: false };
-  const state = cond ? condFields(cond) : {};
+  const picks = cond instanceof Map ? cond : null, state = cond && !picks ? condFields(cond) : {};
+  // « Non » changé en « Je le veux » dans « Mes choix » : aucune case touchée, l'édition montrée en loose
+  if (picks && act === "want" && !picks.size) picks.set(triLead(fam).k, { c: "loose", price: "" });
   if (act === "skip") {
     if (mode !== "add" && cond) for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, state)]);
     if (mode === "all") step.seen = true;   // « Garder » : priorité inchangée, jeu revu
   } else if (mode === "add") {
     // « Pas pour moi » : toutes les éditions écartées, comme « Pas pour l'instant » sur le PC
     if (act === "no") for (const g of fam) step.edits.push([g, await putEdit(g, { skipped: 1 })]);
+    // Cases choisies : seulement ces éditions, chacune dans son état
+    else if (picks) for (const g of fam.filter((x) => picks.has(x.k))) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...condFields(picks.get(g.k).c),
+      ...(num(picks.get(g.k).price) != null ? { price_max: num(picks.get(g.k).price) } : {}) })]);
     // Je le veux : toutes ses éditions (JAP, US, PAL…), comme dans la wishlist du PC ; la liste n'en montre qu'une ligne.
     // Sans priorité : elle se donne ensuite, si je veux, dans « Sans priorité » ou sur la fiche
     else for (const g of fam.filter((x) => !wishOf(x)?.bought)) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...state })]);
@@ -311,7 +364,7 @@ async function triAct(act) {
   TR.busy = true;
   try {
     if (act === "undo") return await triUndo();
-    const step = await applyAct(f, act, TR.mode, TR.mode === "add" || TR.condSet ? TR.cond : null, TR.c);
+    const step = await applyAct(f, act, TR.mode, TR.mode === "add" ? TR.picks : TR.condSet ? TR.cond : null, TR.c);
     TR.undo.push(step);
     if (step.edits.length) renderTriConsoles();
     if (navigator.vibrate) navigator.vibrate(act === "no" ? [30, 40, 30] : act === "skip" ? 8 : 18);
@@ -360,6 +413,7 @@ function lift(k) {
 // Boutons et clavier : même départ que le glissé
 function flyOut(act) {
   const card = $("#tri-card");
+  if (card && needPick(act)) return;
   if (!card || TR.busy || !FLY[act]) return triAct(act);
   const [x, y] = FLY[act];
   stampFor(act, 1);
@@ -433,7 +487,7 @@ function bindSwipe(card, g) {
     const last = hist[hist.length - 1], first = hist.find((h) => last[0] - h[0] < 80) || hist[0];
     const dt = Math.max(1, last[0] - first[0]), vx = (last[1] - first[1]) / dt, vy = (last[2] - first[2]) / dt;
     const a = cancel ? null : which(vx, vy);
-    if (!a) {
+    if (!a || needPick(a)) {
       card.style.transition = "transform .4s cubic-bezier(.2, 1.35, .4, 1)";
       card.style.transform = "";
       stampFor(null, 0);
@@ -484,7 +538,7 @@ function renderPanel() {
     body.innerHTML = `<h2>Réinitialiser la wishlist</h2>
       <label class="tri-scope"><span class="eyebrow">Sur</span>
         <select id="tri-reset-c"><option value="">Toutes les consoles (toute la Pixel Days)</option>
-          ${[...S.plats].map(([c, name]) => `<option value="${esc(c)}" ${c === PANEL.c ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+          ${consoleChoices().map(([c, name]) => `<option value="${esc(c)}" ${c === PANEL.c ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
       ${Object.entries(RESET).map(([k, r]) => {
         const n = planGames(resetPlan(k, PANEL.c));
         return `<button class="tri-reset r-${k}" data-reset="${k}" ${n ? "" : "disabled"}>
@@ -551,6 +605,18 @@ $("#tri-mode").addEventListener("click", (e) => {
 $("#tri-cond").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-v]");
   if (b && !TR.busy) pickCond(b.dataset.v);
+});
+$("#tri-grid").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pick]");
+  if (b && !TR.busy) pickCell(b.dataset.pick, b.dataset.c);
+});
+// Mon prix : gardé pendant la frappe, enregistré avec « Je le veux » (Entrée sur PC)
+$("#tri-grid").addEventListener("input", (e) => {
+  const p = TR.picks.get(e.target.dataset.price);
+  if (p) p.price = e.target.value;
+});
+$("#tri-grid").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.dataset.price) { e.preventDefault(); e.target.blur(); flyOut("want"); }
 });
 $("#tri-console").addEventListener("change", (e) => { TR.c = e.target.value; loadTri(); });
 $("#tri-min").addEventListener("change", (e) => { TR.min = +e.target.value; loadTri(); });

@@ -12,11 +12,11 @@ const num = (v) => {   // « 12,50 € » -> 12.5 ; vide -> null
 };
 
 const REGION = { JP: "JAP", EU: "EU", US: "US" };
-// boxed : jeu et boîte, sans notice
-const COND = { loose: "Loose", boxed: "Boxed", complet: "Complet" };
+// boxed : jeu et boîte, sans notice ; cartmod : reproduction, pas un original
+const COND = { loose: "Loose", boxed: "Boxed", complet: "Complet", cartmod: "Cartmod" };
 const PRIO = { 1: "Indispensable", 2: "Envie", 3: "Bonus" };
 const EVENT = "Pixel Days 2027";
-const APP_VERSION = "30 décembre 2026";   // affichée dans Réglages, à changer à chaque publication
+const APP_VERSION = "30 décembre 2026 (mes prix)";   // affichée dans Réglages, à changer à chaque publication
 
 // S.pack : contenu importé depuis MobyVault ; S.edits : ce que j'ai modifié sur le téléphone (gardé entre deux imports)
 const S = { pack: null, games: [], byKey: new Map(), edits: new Map(), offers: [], codes: new Map(), settings: {}, view: "list" };

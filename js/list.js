@@ -113,7 +113,7 @@ function computeRows() {
     r.sec = L.grouped === "prio" ? r.prio : L.grouped === "console" ? edLabel(r.lead) : letterOf(r.lead);
   }
   if (L.grouped === "prio") rows.sort((a, b) => (a.prio - b.prio) || byTitle(a, b));
-  else if (L.grouped === "console") rows.sort((a, b) => order.get(a.sec) - order.get(b.sec) || byTitle(a, b));
+  else if (L.grouped === "console") rows.sort((a, b) => (order.get(a.sec) ?? 999) - (order.get(b.sec) ?? 999) || byTitle(a, b));
   else rows.sort(byTitle);
   L.sections = true;
   L.counts = {};
@@ -288,6 +288,7 @@ function leftByConsole() {
   let total = 0;
   for (const [, items] of S.families) {
     const on = new Set(items.filter((g) => { const w = wishOf(g); return w && !w.bought; }).map((g) => String(g.p)));
+    if (on.size) on.add(`m:${items[0].c}`);          // toutes régions réunies
     for (const c of on) left.set(c, (left.get(c) || 0) + 1);
     if (on.size) total++;
   }
