@@ -6,7 +6,7 @@
 // « Mes choix » montre ce qui a été décidé depuis l'ouverture, modifiable jeu par jeu ; ⟲ réinitialise une console ou tout.
 
 const TR = { mode: "new", c: "", min: 0, queue: [], i: 0, undo: [], busy: false, changed: false, skipped: false,
-  cond: "loose", condSet: false, picks: new Map() };   // état voulu affiché ; condSet : touché pour ce jeu ; picks : cases touchées en ajout (édition → { c: état, price: mon prix tapé })
+  conds: ["loose"], condSet: false, picks: new Map() };   // états voulus affichés ; condSet : touchés pour ce jeu ; picks : cases touchées en ajout (édition → Map état → mon prix tapé)
 
 // Éditions voulues et pas encore achetées d'un jeu
 const wantedIn = (fam) => fam.filter((x) => { const w = wishOf(x); return w && !w.bought; });
@@ -206,39 +206,41 @@ const ACT_NAME = { want: "Je le veux", 1: "Indispensable", 2: "Envie", 3: "Bonus
 // Éditions : la région, la cote dans l'état choisi, et celle(s) que je veux
 function edsHtml(fam) {
   return fam.map((x) => {
-    const xw = wishOf(x), reg = edRegion(x), cond = !xw?.bought && (TR.mode === "add" || TR.condSet) ? TR.cond : wantCond(xw);
+    const xw = wishOf(x), reg = edRegion(x), cond = !xw?.bought && TR.condSet ? TR.conds[0] : wantCond(xw);
     const ref = refPrice(x, xw, cond, wantRegion(x, xw)), cls = xw?.bought ? "own" : xw ? "want" : "";
     return `<span class="tri-ed ${cls}">${reg ? REGION[reg] : esc(platName(x.p))}${ref ? ` · ${euro(Math.round(ref.v))}` : ""}${xw?.bought ? " ✓" : ""}</span>`;
   }).join("");
 }
-// État voulu. En ajout, le dernier choisi sert aux jeux suivants ; sinon celui du jeu, enregistré avec la décision
+// États voulus du jeu (un ou plusieurs), enregistrés avec la décision
 function renderTriCond() {
   $$("#tri-cond button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.v === TR.cond);
-    b.setAttribute("aria-pressed", b.dataset.v === TR.cond);
+    b.classList.toggle("active", TR.conds.includes(b.dataset.v));
+    b.setAttribute("aria-pressed", TR.conds.includes(b.dataset.v));
   });
 }
 function pickCond(v) {
-  TR.cond = v;
+  const next = Object.keys(COND).filter((c) => (c === v) !== TR.conds.includes(c));
+  if (!next.length) return toast("Il faut au moins un état : touche d'abord l'autre");
+  TR.conds = next;
   TR.condSet = true;
-  if (TR.mode === "add") saveSettings({ tri_cond: v });
   renderTriCond();
   const eds = $("#tri-card .tri-eds"), f = TR.queue[TR.i];
   if (eds && f) eds.innerHTML = edsHtml(triFam(f));
 }
 // En ajout : les prix de chaque région (colonnes) dans chaque état (lignes). Toucher une case choisit cette édition dans
-// cet état ; une seule case par région, autant de régions que je veux. Sans prix connu, la case se choisit quand même.
+// cet état, et la case devient le champ de mon prix max (✓ pour l'enlever). Autant de cases que je veux : « loose à 60 €
+// ou complet à 130 € ». Sans prix connu, la case se choisit quand même.
 function gridHtml(eds) {
   const order = [...S.plats.keys()], cols = [...eds].sort((a, b) => order.indexOf(String(a.p)) - order.indexOf(String(b.p)));
   const cell = (x, c) => {
-    const ref = refPrice(x, null, c, wantRegion(x, null)), on = TR.picks.get(x.k)?.c === c;
-    return `<button class="${on ? "on" : ""} ${ref ? "" : "none"}" data-pick="${esc(x.k)}" data-c="${c}" aria-pressed="${on}"
-      aria-label="${esc(edLabel(x))}, ${COND[c]}${ref ? `, ${euro(Math.round(ref.v))}` : ", prix inconnu"}">${ref ? euro(Math.round(ref.v)) : on ? "✓" : "—"}${ref?.n ? `<small>${ref.n} vu${ref.n > 1 ? "s" : ""}</small>` : ""}</button>`;
+    const ref = refPrice(x, null, c, wantRegion(x, null)), price = TR.picks.get(x.k)?.get(c), name = `${esc(edLabel(x))}, ${COND[c]}`;
+    if (price != null) return `<div class="on"><button data-pick="${esc(x.k)}" data-c="${c}" aria-pressed="true" aria-label="Enlever ${name}">✓</button><input
+      data-price="${esc(x.k)}" data-c="${c}" inputmode="decimal" autocomplete="off" placeholder="${ref ? `cote ${Math.round(ref.v)}` : "max €"}" value="${esc(price)}" aria-label="Mon prix max, ${name}"></div>`;
+    return `<button class="${ref ? "" : "none"}" data-pick="${esc(x.k)}" data-c="${c}" aria-pressed="false"
+      aria-label="${name}${ref ? `, ${euro(Math.round(ref.v))}` : ", prix inconnu"}">${ref ? euro(Math.round(ref.v)) : "—"}${ref?.n ? `<small>${ref.n} vu${ref.n > 1 ? "s" : ""}</small>` : ""}</button>`;
   };
-  return `<div class="tri-prices" style="grid-template-columns:auto repeat(${cols.length}, 1fr)"><span></span>${cols.map((x) => `<b>${esc(edLabel(x))}</b>`).join("")}
-    ${Object.keys(COND).map((c) => `<span>${COND[c]}</span>${cols.map((x) => cell(x, c)).join("")}`).join("")}
-    <span>Mon prix</span>${cols.map((x) => { const p = TR.picks.get(x.k);
-      return `<input data-price="${esc(x.k)}" inputmode="decimal" autocomplete="off" placeholder="€" value="${esc(p?.price ?? "")}" ${p ? "" : "disabled"} aria-label="Mon prix, ${esc(edLabel(x))}">`; }).join("")}</div>`;
+  return `<div class="tri-prices" style="grid-template-columns:auto repeat(${cols.length}, minmax(0, 1fr))"><span></span>${cols.map((x) => `<b>${esc(edLabel(x))}</b>`).join("")}
+    ${Object.keys(COND).map((c) => `<span>${COND[c]}</span>${cols.map((x) => cell(x, c)).join("")}`).join("")}</div>`;
 }
 function renderPicks() {
   const f = TR.queue[TR.i], n = TR.picks.size;
@@ -247,15 +249,18 @@ function renderPicks() {
   $("#tri-act .b-want b").textContent = !n ? "Touche un prix" : n > 1 ? `Je les veux (${n})` : "Je le veux";
 }
 function pickCell(k, c) {
-  const p = TR.picks.get(k);
-  if (p?.c === c) TR.picks.delete(k); else TR.picks.set(k, { c, price: p?.price ?? "" });
+  const p = TR.picks.get(k) || new Map(), on = !p.has(c);
+  if (on) p.set(c, ""); else p.delete(c);
+  if (p.size) TR.picks.set(k, p); else TR.picks.delete(k);
   if (navigator.vibrate) navigator.vibrate(8);
   renderPicks();
+  // PC : on tape le prix tout de suite (sur le téléphone, le clavier cacherait la grille)
+  if (on && matchMedia("(pointer: fine)").matches) $$("#tri-grid input").find((i) => i.dataset.price === k && i.dataset.c === c)?.focus();
 }
 // « Je le veux » demande au moins une case
 function needPick(act) {
   if (act !== "want" || TR.mode !== "add") return false;
-  if ([...TR.picks.values()].some((p) => p.price.trim() && !(num(p.price) >= 0))) { toast("Prix illisible", { error: true }); return true; }
+  if ([...TR.picks.values()].some((p) => [...p.values()].some((v) => v.trim() && (num(v) == null || num(v) < 0)))) { toast("Prix illisible", { error: true }); return true; }
   if (TR.picks.size) return false;
   if (navigator.vibrate) navigator.vibrate([20, 40, 20]);   // le bouton dit déjà « Touche un prix »
   return true;
@@ -277,7 +282,7 @@ function triCardHtml(f, back) {
       ${add ? "" : `<div class="tri-eds">${edsHtml(eds)}</div>`}
       ${skipped ? `<p class="muted small">Écarté pour l'instant</p>` : ""}
       ${owned.length ? `<p class="tri-own">✓ Tu as déjà : ${owned.map(([x, xw]) => `${REGION[edRegion(x)] || ""} ${ownCond(xw).toLowerCase()}`.trim()).join(", ")}</p>` : ""}
-      ${w?.price_max != null ? `<p class="muted small">Prix max : ${euro(w.price_max)}</p>` : ""}
+      ${maxHtml(w) ? `<p class="muted small">Prix max : ${wantsOf(w).map((x, i, all) => `${all.length > 1 ? COND[x.c] + " " : ""}${euro(x.price)}`).join(" · ")}</p>` : ""}
       ${w?.note ? `<p class="muted small">« ${esc(w.note)} »</p>` : ""}
     </article>`;
 }
@@ -292,7 +297,7 @@ function renderTri() {
   renderTally();
   if (!f) return renderTriDone();
   const next = TR.queue[TR.i + 1], add = TR.mode === "add", g = triLead(triFam(f)), w = wishOf(g);
-  TR.cond = add ? (COND[S.settings.tri_cond] ? S.settings.tri_cond : "loose") : wantCond(w);
+  TR.conds = wantsOf(w).map((x) => x.c);
   TR.condSet = false;
   TR.picks = new Map();
   renderTriCond();
@@ -305,7 +310,7 @@ function renderTri() {
   $("#tri").classList.toggle("adding", add);
   $("#tri-act").classList.toggle("adding", add);
   renderPicks();
-  $("#tri-hint").textContent = add ? "touche un prix, puis → je le veux · ← non · ↓ plus tard"
+  $("#tri-hint").textContent = add ? "touche une ou plusieurs cases, tape ton prix max · → je le veux · ← non"
     : "← non · → envie · ↑ indisp. · ↓ plus tard · jaquette touchée : vidéo";
   bindSwipe($("#tri-card"), g);
 }
@@ -323,29 +328,33 @@ function renderTriDone() {
 }
 
 /* ------------------------------------------------------------------ décisions */
+// Cases d'une édition → champs à enregistrer. Sans prix tapé, un prix max déjà noté pour ce même état est gardé
+function pickFields(g, states) {
+  const fields = wantsFields([...states].map(([c, price]) => ({ c, price: num(price) }))), old = { ...g.w, ...S.edits.get(g.k) };
+  if (fields.price_max == null && (old.price_max == null || wantCond(old) === wantCond(fields))) delete fields.price_max;
+  return fields;
+}
 // Applique un choix à un jeu dans un passage ; renvoie de quoi l'annuler
-// cond : état voulu, ou null pour laisser celui du jeu ; en ajout, les cases choisies (Map édition → { c: état, price: mon prix })
+// cond : état(s) voulu(s), ou null pour laisser ceux du jeu ; en ajout, les cases choisies (Map édition → Map état → mon prix)
 // c : console du tri ; seules ses éditions changent (toutes les éditions du jeu si c est vide)
 async function applyAct(f, act, mode, cond = null, c = "") {
   const fam = triFam(f, c), step = { f, act, mode, cond, c, edits: [], seen: false };
-  const picks = cond instanceof Map ? cond : null, state = cond && !picks ? condFields(cond) : {};
+  const picks = cond instanceof Map ? cond : null, state = (g) => cond && !picks ? withStates(wishOf(g), [].concat(cond)) : {};
   // « Non » changé en « Je le veux » dans « Mes choix » : aucune case touchée, l'édition montrée en loose
-  if (picks && act === "want" && !picks.size) picks.set(triLead(fam).k, { c: "loose", price: "" });
+  if (picks && act === "want" && !picks.size) picks.set(triLead(fam).k, new Map([["loose", ""]]));
   if (act === "skip") {
-    if (mode !== "add" && cond) for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, state)]);
+    if (mode !== "add" && cond) for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, state(g))]);
     if (mode === "all") step.seen = true;   // « Garder » : priorité inchangée, jeu revu
   } else if (mode === "add") {
     // « Pas pour moi » : toutes les éditions écartées, comme « Pas pour l'instant » sur le PC
     if (act === "no") for (const g of fam) step.edits.push([g, await putEdit(g, { skipped: 1 })]);
-    // Cases choisies : seulement ces éditions, chacune dans son état
-    else if (picks) for (const g of fam.filter((x) => picks.has(x.k))) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...condFields(picks.get(g.k).c),
-      ...(num(picks.get(g.k).price) != null ? { price_max: num(picks.get(g.k).price) } : {}) })]);
+    // Cases choisies : seulement ces éditions, chacune dans son ou ses états
+    else if (picks) for (const g of fam.filter((x) => picks.has(x.k))) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...pickFields(g, picks.get(g.k)) })]);
     // Je le veux : toutes ses éditions (JAP, US, PAL…), comme dans la wishlist du PC ; la liste n'en montre qu'une ligne.
     // Sans priorité : elle se donne ensuite, si je veux, dans « Sans priorité » ou sur la fiche
-    else for (const g of fam.filter((x) => !wishOf(x)?.bought)) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...state })]);
+    else for (const g of fam.filter((x) => !wishOf(x)?.bought)) step.edits.push([g, await putEdit(g, { ...wantAgain(g), priority: null, skipped: null, ...state(g) })]);
   } else {
-    const changes = act === "no" ? { removed: 1, skipped: 1 } : { priority: +act, ...state };
-    for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, changes)]);
+    for (const g of wantedIn(fam)) step.edits.push([g, await putEdit(g, act === "no" ? { removed: 1, skipped: 1 } : { priority: +act, ...state(g) })]);
     step.seen = mode === "all";
   }
   if (step.seen) await saveSettings({ tri_seen: [...(S.settings.tri_seen || []), seenKey(f, c)] });
@@ -364,7 +373,7 @@ async function triAct(act) {
   TR.busy = true;
   try {
     if (act === "undo") return await triUndo();
-    const step = await applyAct(f, act, TR.mode, TR.mode === "add" ? TR.picks : TR.condSet ? TR.cond : null, TR.c);
+    const step = await applyAct(f, act, TR.mode, TR.mode === "add" ? TR.picks : TR.condSet ? TR.conds : null, TR.c);
     TR.undo.push(step);
     if (step.edits.length) renderTriConsoles();
     if (navigator.vibrate) navigator.vibrate(act === "no" ? [30, 40, 30] : act === "skip" ? 8 : 18);
@@ -554,7 +563,7 @@ function renderPanel() {
     const btns = (s.mode === "add" ? [["no", "✕"], ["want", "♥"]] : [["no", "✕"], ["3", "+"], ["2", "♥"], ["1", "★"]]).map(([a, sym]) =>
       `<button class="s-${a} ${s.act === a ? "cur" : ""}" data-step="${i}" data-act="${a}" aria-label="${ACT_NAME[a]}">${sym}</button>`).join("");
     return `<div class="tri-row"><span class="tri-row-cov">${coverHtml(g)}</span>
-      <span class="tri-row-t"><b>${esc(g.t)}</b><small class="s-${s.act}">${s.act === "skip" ? TRI_ACTS[s.mode].skip : ACT_NAME[s.act]}${s.act !== "no" && wishOf(g) ? ` · ${COND[wantCond(wishOf(g))]}` : ""}${!TR.c ? ` · ${esc(platLabel(String(g.p)))}` : ""}</small></span>
+      <span class="tri-row-t"><b>${esc(g.t)}</b><small class="s-${s.act}">${s.act === "skip" ? TRI_ACTS[s.mode].skip : ACT_NAME[s.act]}${s.act !== "no" && wishOf(g) ? ` · ${condText(wishOf(g))}` : ""}${!TR.c ? ` · ${esc(platLabel(String(g.p)))}` : ""}</small></span>
       <span class="tri-row-b">${btns}</span></div>`;
   }).join("");
   const n = tallyOf();
@@ -612,8 +621,8 @@ $("#tri-grid").addEventListener("click", (e) => {
 });
 // Mon prix : gardé pendant la frappe, enregistré avec « Je le veux » (Entrée sur PC)
 $("#tri-grid").addEventListener("input", (e) => {
-  const p = TR.picks.get(e.target.dataset.price);
-  if (p) p.price = e.target.value;
+  const { price: k, c } = e.target.dataset;
+  if (k) TR.picks.get(k)?.set(c, e.target.value);
 });
 $("#tri-grid").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.dataset.price) { e.preventDefault(); e.target.blur(); flyOut("want"); }

@@ -117,6 +117,28 @@ const wantRegion = (g, w) => platRegion(g.p) || w?.region || (g.r?.length && !g.
 const wantCond = (w) => w?.repro && !w.bought ? "cartmod" : w?.condition === "complet" && w.no_manual && !w.bought ? "boxed" : w?.condition || "loose";
 const condFields = (state) => ({ condition: state === "loose" || state === "cartmod" ? "loose" : "complet",
   no_manual: state === "boxed" ? 1 : 0, repro: state === "cartmod" ? 1 : 0 });
+// Plusieurs choix pour un jeu (« loose à 60 € ou complet à 130 € ») : le premier dans condition et price_max, comme sur
+// le PC, les autres dans alts [{ c: état, price: mon prix max }] ; toujours rangés dans l'ordre de COND
+function wantsOf(w) {
+  const main = { c: wantCond(w), price: w?.price_max ?? null };
+  let alts = w?.bought ? null : w?.alts;
+  if (typeof alts === "string") try { alts = JSON.parse(alts); } catch (e) { alts = null; }
+  return [main, ...(Array.isArray(alts) ? alts : []).filter((x) => COND[x?.c] && x.c !== main.c)];
+}
+function wantsFields(list) {
+  const order = Object.keys(COND), [main, ...alts] = [...list].sort((a, b) => order.indexOf(a.c) - order.indexOf(b.c))
+    .map(({ c, price }) => ({ c, price: price ?? null }));
+  return { ...condFields(main.c), price_max: main.price, alts: alts.length ? alts : null };
+}
+// Autres états voulus : le prix de ceux que je garde ne change pas
+const withStates = (w, states) => wantsFields(states.map((c) => ({ c, price: wantsOf(w).find((x) => x.c === c)?.price })));
+const condText = (w) => wantsOf(w).map((x) => COND[x.c]).join(" ou ");
+// Mes prix max, un par choix : « max 60 € », ou « Loose 60 € » et « Complet 130 € »
+function maxHtml(w) {
+  const list = wantsOf(w);
+  return list.filter((x) => x.price != null).map((x) =>
+    `<span class="max"><span class="lbl">${list.length > 1 ? COND[x.c] : "max"}</span>${euro(x.price)}</span>`).join("");
+}
 
 // Prix de référence : médiane eBay de l'édition et de l'état voulus, sinon PriceCharting, sinon prix net du PC
 function refPrice(g, w = wishOf(g), cond = wantCond(w), region = wantRegion(g, w)) {
@@ -137,11 +159,19 @@ function openVideo(g) { window.open(videoUrl(g), "_blank", "noopener"); }
 function offersOf(g) {
   return S.offers.filter((o) => o.p === g.p && o.g === g.g).sort((a, b) => a.price - b.price);
 }
+// Mon prix max dans un état, sinon la cote de cet état
+const limitOf = (g, w, c = wantCond(w)) => wantsOf(w).find((x) => x.c === c)?.price ?? refPrice(g, w, c)?.v ?? null;
 // Couleur d'un prix demandé : vert ≤ mon prix max, orange jusqu'à +15 %, rouge au-delà (sans prix max : la référence)
-function priceClass(price, g, w = wishOf(g)) {
-  const limit = w?.price_max ?? refPrice(g, w)?.v;
+// c : état de l'exemplaire proposé, si je l'ai noté
+function priceClass(price, g, w = wishOf(g), c = undefined) {
+  const limit = limitOf(g, w, c);
   if (price == null || limit == null) return "";
   return price <= limit ? "good" : price <= limit * 1.15 ? "near" : "bad";
+}
+// Offre à montrer : la moins chère dans mes prix, sinon la moins chère
+function bestOffer(g, w = wishOf(g)) {
+  const list = offersOf(g);
+  return list.find((o) => priceClass(o.price, g, w, o.c) === "good") || list[0];
 }
 
 /* ------------------------------------------------------------------ modifications */
@@ -172,8 +202,8 @@ async function editGame(g, changes, label) {
   refreshAll();
 }
 
-async function addOffer(g, price, stand) {
-  const o = { p: g.p, g: g.g, price, stand: stand || "", at: Date.now() / 1000 };
+async function addOffer(g, price, stand, c) {
+  const o = { p: g.p, g: g.g, price, stand: stand || "", at: Date.now() / 1000, ...(c ? { c } : {}) };   // c : état de l'exemplaire
   o.id = await DB.tx("offers", "readwrite", (s) => s.add(o));
   S.offers.push(o);
   toast(`Offre notée : ${euro(price)}${stand ? ` (stand ${stand})` : ""}`, {
@@ -240,7 +270,8 @@ function statusOf(g) {
 /* ------------------------------------------------------------------ ce qu'il me reste à trouver */
 // Prix estimé d'un jeu à trouver : mon prix max, sinon la cote, sinon la meilleure offre vue
 function estimate(g, w = wishOf(g)) {
-  return w?.price_max ?? refPrice(g, w)?.v ?? offersOf(g)[0]?.price ?? null;
+  for (const { c } of wantsOf(w)) { const v = limitOf(g, w, c); if (v != null) return v; }   // plusieurs choix : le premier chiffré
+  return offersOf(g)[0]?.price ?? null;
 }
 // Par priorité, un exemplaire par jeu (toutes éditions) : { 1: { n, sum, unknown }, 2: …, 3: …, 4: … }
 function remaining(keep = null) {
@@ -374,10 +405,10 @@ const ROUND_PRICES = [1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 60,
 
 // Boutons de prix d'un jeu : ses prix utiles (offre vue, mon max, cote), puis 6 montants ronds autour de ces prix
 function quickPrices(g, w = wishOf(g)) {
-  const best = offersOf(g)[0]?.price, max = w?.price_max, ref = refPrice(g, w)?.v;
+  const best = offersOf(g)[0]?.price, wants = wantsOf(w), maxes = wants.filter((x) => x.price != null), max = maxes[0]?.price, ref = refPrice(g, w)?.v;
   const named = [];
   if (best != null) named.push({ v: best, l: "vu" });
-  if (max != null && max !== best) named.push({ v: max, l: "max" });
+  for (const { c, price } of maxes) if (!named.some((x) => x.v === price)) named.push({ v: price, l: wants.length > 1 ? `max ${COND[c].toLowerCase()}` : "max" });
   if (ref != null && !named.some((x) => x.v === Math.round(ref))) named.push({ v: Math.round(ref), l: "cote" });
   const pivot = max ?? ref ?? best ?? 15;
   const round = ROUND_PRICES.filter((v) => !named.some((x) => x.v === v))
@@ -387,10 +418,11 @@ function quickPrices(g, w = wishOf(g)) {
 
 // Prix à proposer au vendeur : ~75 % de la cote (ou de mon max s'il est plus bas), arrondi ; jamais plus de 85 %
 // du prix qu'il demande. Plafond : mon max, sinon la cote. null sans aucun repère.
-function haggle(g, w = wishOf(g)) {
-  const ref = refPrice(g, w)?.v ?? null, max = w?.price_max ?? null, top = max ?? ref;
+// c : état négocié, si j'ai plusieurs choix (offres notées sans état : le premier)
+function haggle(g, w = wishOf(g), c = wantCond(w)) {
+  const wants = wantsOf(w), ref = refPrice(g, w, c)?.v ?? null, max = wants.find((x) => x.c === c)?.price ?? null, top = max ?? ref;
   if (top == null) return null;
-  const asked = offersOf(g)[0]?.price ?? null;
+  const asked = offersOf(g).find((o) => wants.length < 2 || (o.c || wants[0].c) === c)?.price ?? null;
   const base = standPrice(Math.min(top, ref ?? top) * 0.75);
   const open = asked != null ? Math.min(base, standPrice(asked * 0.85)) : base;
   return { open, top, topSrc: max != null ? "max" : "cote", asked, fine: asked != null && asked <= base };

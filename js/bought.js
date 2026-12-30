@@ -61,7 +61,7 @@ function renderBought() {
   $("#offers-list").innerHTML = `<div class="games">${offers.map(({ g, o }) => `<button class="g-row" data-k="${g.k}">
       ${coverHtml(g)}<span class="g-main"><span class="g-title">${esc(g.t)}</span>
       <span class="g-meta"><span>${esc(platName(g.p))}</span>${o.stand ? `<span>stand ${esc(o.stand)}</span>` : ""}</span></span>
-      <span class="g-prices"><span class="ref ${priceClass(o.price, g)}">${euro(o.price)}</span>${wishOf(g)?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(wishOf(g).price_max)}</span>` : ""}</span>
+      <span class="g-prices"><span class="ref ${priceClass(o.price, g, undefined, o.c)}">${euro(o.price)}</span>${maxHtml(wishOf(g))}</span>
     </button>`).join("")}</div>` + (offers.length ? "" : `<p class="muted small">Note le prix d'un jeu sur un stand depuis sa fiche pour comparer plus tard.</p>`);
   watchCovers($("#offers-list"));
 }

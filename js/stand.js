@@ -60,7 +60,7 @@ function renderStand() {
       <span class="stand-txt"><b>Stand ${esc(stand)}</b><small>${[open.length && `${open.length} offre${open.length > 1 ? "s" : ""}`, bought.length && `${bought.length} acheté${bought.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || "rien de noté ici"}</small></span>
       ${open.length > 1 ? `<button class="btn" data-act="stand-lot">Lot</button>` : ""}
       <button class="icon-btn" data-act="stand-change" aria-label="Changer de stand">✎</button></div>
-    ${open.length || bought.length ? `<div class="stand-strip">${open.map(({ g, o }) => tile(g, o.price, priceClass(o.price, g))).join("")}${
+    ${open.length || bought.length ? `<div class="stand-strip">${open.map(({ g, o }) => tile(g, o.price, priceClass(o.price, g, undefined, o.c))).join("")}${
       bought.map(({ g, e }) => tile(g, e.price_paid, "good bought")).join("")}</div>`
     : `<p class="muted small">Scanne les boîtes du stand : tes offres et achats d'ici apparaîtront ici.</p>`}`;
   watchCovers(card);
@@ -100,7 +100,7 @@ function lotHtml() {
         <span class="lot-share" data-share="${i}">—</span></button>`;
     }).join("")}</div>
     <label class="field"><span>Stand</span><input id="lot-stand" value="${esc(standOrLast())}" autocomplete="off"></label>
-    <p class="legend">État acheté : celui que tu cherches pour chaque jeu (modifiable ensuite dans sa fiche).</p>
+    <p class="legend">État acheté : celui que tu cherches pour chaque jeu, le premier s'il y en a plusieurs (modifiable ensuite dans sa fiche).</p>
     <button class="btn ok block big-act" data-act="lot-buy" id="lot-buy">✓ Acheter</button>`;
 }
 // Parts recalculées pendant la frappe, sans redessiner (le clavier reste ouvert)

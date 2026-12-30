@@ -292,17 +292,49 @@ test("ajouter par région et par état : seulement les cases touchées, chacune 
   assert.ok([...run("triQueue()")].includes(mmx.f));
   assert.equal([...run("triFam")(mmx.f)].length, 2);
   // PAL complet et JAP cartmod
-  const step = await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", { c: "complet", price: "12,50" }], ["100151/-8", { c: "cartmod", price: "" }]])`), "m:SNES");
+  const step = await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", new Map([["complet", "12,50"]])], ["100151/-8", new Map([["cartmod", ""]])]])`), "m:SNES");
   assert.deepEqual([wantCond(wishOf(mmx)), wantCond(wishOf(rock))], ["complet", "cartmod"]);
   assert.equal(wishOf(mmx).price_max, 12.5);                  // mon prix, tapé sur la grille
   assert.equal(run("exportPayload")().items.find((i) => i.g === 7).price_max, 12.5);
   assert.equal(S.edits.get("100151/-8").price_max, undefined);
   await run("revertStep")(step);
   // PAL seul : l'édition JAP n'est pas voulue
-  await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", { c: "boxed", price: "" }]])`), "m:SNES");
+  await run("applyAct")(mmx.f, "want", "add", run(`new Map([["100153/7", new Map([["boxed", ""]])]])`), "m:SNES");
   assert.equal(wantCond(wishOf(mmx)), "boxed");
   assert.equal(wishOf(rock), null);
   assert.ok(![...run("triQueue()")].includes(mmx.f));
+});
+
+test("plusieurs choix pour un jeu : loose à 60 € ou complet à 130 €", async () => {
+  const run = withPack(), S = run("S"), g = S.byKey.get("100153/7"), wishOf = run("wishOf");
+  run(`var document = { querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [], addEventListener() {} };
+       var window = { addEventListener() {} };
+       var DB = { put: async () => {}, del: async () => {} };`);
+  run(readFileSync(new URL("../js/tri.js", import.meta.url), "utf8"));
+  const wants = () => run("wantsOf")(wishOf(g)).map((x) => `${x.c} ${x.price}`).join(", ");
+  await run("putEdit")(g, { removed: 1 });
+  // Cases touchées dans le désordre : rangées, le premier choix au format du PC
+  await run("applyAct")(g.f, "want", "add", run(`new Map([["100153/7", new Map([["complet", "130"], ["loose", "60"]])]])`), "100153");
+  assert.equal(wants(), "loose 60, complet 130");
+  const item = run("exportPayload")().items.find((i) => i.g === 7);
+  assert.equal(JSON.stringify([item.condition, item.price_max, item.alts]), '["loose",60,[{"c":"complet","price":130}]]');
+  assert.equal(run("condText")(wishOf(g)), "Loose ou Complet");
+  // Un prix demandé se juge dans l'état de l'exemplaire
+  const cls = (p, c) => run("priceClass")(p, g, undefined, c);
+  assert.deepEqual([cls(100, "loose"), cls(100, "complet"), cls(100), cls(55)], ["bad", "good", "bad", "good"]);
+  S.offers = [{ p: g.p, g: g.g, price: 70, at: 1, c: "loose" }, { p: g.p, g: g.g, price: 100, at: 2, c: "complet" }];
+  assert.equal(run("bestOffer")(g).price, 100);
+  assert.deepEqual(["loose", "complet"].map((c) => { const h = run("haggle")(g, undefined, c); return [h.asked, h.top].join("/"); }), ["70/60", "100/130"]);
+  // Autres états : le prix de ceux que je garde ne change pas, le premier passe à la suite
+  await run("applyAct")(g.f, "2", "new", ["complet", "cartmod"], "100153");
+  assert.equal(wants(), "complet 130, cartmod null");
+  // Un seul état : plus d'autre choix
+  await run("applyAct")(g.f, "2", "new", "complet", "100153");
+  assert.equal(wants(), "complet 130");
+  assert.equal(S.edits.get(g.k).alts, null);
+  // Revenu du PC : texte JSON ; acheté : seul compte l'exemplaire
+  assert.equal(run("wantsOf")({ condition: "loose", alts: '[{"c":"boxed","price":80}]' }).length, 2);
+  assert.equal(run("wantsOf")({ condition: "loose", bought: 1, alts: [{ c: "boxed", price: 80 }] }).length, 1);
 });
 
 test("état voulu : loose, boxed ou complet, au format du PC", async () => {

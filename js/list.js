@@ -58,11 +58,11 @@ function keepGame(g) {
   if (L.scope === "list" && !w) return false;
   if (w?.bought && !L.bought && !L.q) return false;
   if (L.region && (w ? wantRegion(g, w) : null) !== L.region && !(!w && (edRegion(g) === L.region || g.r?.includes(L.region)))) return false;
-  if (L.cond && wantCond(w) !== L.cond) return false;
+  if (L.cond && !wantsOf(w).some((x) => x.c === L.cond)) return false;
   if (L.prio && String(prioOf(w)) !== L.prio) return false;
   if (L.deals) {
-    const best = offersOf(g)[0];
-    if (!best || priceClass(best.price, g, w) !== "good") return false;
+    const best = bestOffer(g, w);
+    if (!best || priceClass(best.price, g, w, best.c) !== "good") return false;
   }
   return true;
 }
@@ -149,18 +149,18 @@ function ownedHtml(row) {
 function rowHtml(row, i) {
   if (!row.lead) row = familyRow(row);       // une édition seule (scanner) : sa famille
   const at = i == null ? "" : ` data-i="${i}"`;
-  const g = row.lead, w = wishOf(g), ref = refPrice(g, w), best = offersOf(g)[0];
+  const g = row.lead, w = wishOf(g), ref = refPrice(g, w), best = bestOffer(g, w), max = wantsOf(w).find((x) => x.price != null)?.price;
   const owned = ownedIn(familyOf(g)).length > 0, allBought = owned && !row.items.some((x) => { const v = wishOf(x); return v && !v.bought; });
   const cls = `${w ? "in" : ""} ${allBought ? "bought" : owned ? "owned" : ""} ${row.prio < 9 ? "p" + row.prio : ""}`;
   const meta = [!L.plat ? `<span class="con">${esc(edLabel(g))}</span>` : "", g.y ? `<span>${g.y}</span>` : "", editionsHtml(row),
-    w && !w.bought ? `<span>${COND[wantCond(w)]}</span>` : "",
+    w && !w.bought ? `<span>${condText(w)}</span>` : "",
     w?.tag ? `<span class="tag">${esc(w.tag === EVENT ? "salon" : w.tag)}</span>` : "",
-    best ? `<span class="offer-chip ${priceClass(best.price, g, w)}">${euro(best.price)}</span>` : ""].join("");
+    best ? `<span class="offer-chip ${priceClass(best.price, g, w, best.c)}">${euro(best.price)}</span>` : ""].join("");
   if (L.view !== "list") {
     // Sur la jaquette : priorité (coin gauche), déjà à moi (coin droit), meilleure offre ou mon max, sinon la cote (en bas)
     const today = owned && statusOf(g).k === "today";
     const tagPrice = allBought ? (w?.price_paid != null ? [euro(w.price_paid), "good"] : null)
-      : best ? [euro(best.price), priceClass(best.price, g, w)] : w?.price_max != null ? [euro(w.price_max), "max"] : ref ? [euro(ref.v), ""] : null;
+      : best ? [euro(best.price), priceClass(best.price, g, w, best.c)] : max != null ? [euro(max), "max"] : ref ? [euro(ref.v), ""] : null;
     return `<button class="g-card ${cls}" data-k="${g.k}"${at} title="${esc(g.t)}">
       <span class="g-cov">${coverHtml(g)}${row.prio < 9 && !allBought ? `<span class="prio-dot p${row.prio}"></span>` : ""}
         ${owned ? `<span class="own-dot ${today ? "today" : ""}">✓</span>` : ""}
@@ -169,7 +169,7 @@ function rowHtml(row, i) {
   }
   const prices = allBought && w?.price_paid != null
     ? `<span class="ref good">${euro(w.price_paid)}</span><span class="lbl">payé</span>`
-    : `${ref ? `<span class="ref">${euro(ref.v)}</span>` : ""}${w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ""}`;
+    : `${ref ? `<span class="ref">${euro(ref.v)}</span>` : ""}${maxHtml(w)}`;
   return `<button class="g-row ${cls}" data-k="${g.k}"${at}>
     ${coverHtml(g)}
     <span class="g-main"><span class="g-title">${esc(g.t)}</span>${ownedHtml(row)}<span class="g-meta">${meta}</span></span>

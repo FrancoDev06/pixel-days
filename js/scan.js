@@ -125,7 +125,7 @@ function renderBatch() {
     }
     const st = statusOf(g), w = wishOf(st.wanted || g), best = offersOf(g)[0], ref = refPrice(g, w);
     n[st.k === "today" ? "own" : st.k]++;
-    const price = st.k === "want" ? (w?.price_max != null ? `<span class="max"><span class="lbl">max</span>${euro(w.price_max)}</span>` : ref ? `<span class="ref">${euro(ref.v)}</span>` : "")
+    const price = st.k === "want" ? (maxHtml(w) || (ref ? `<span class="ref">${euro(ref.v)}</span>` : ""))
       : best ? `<span class="ref">${euro(best.price)}</span>` : "";
     const k = (st.wanted || g).k;
     return `<div class="b-item st-${st.k}" data-k="${k}" role="button" tabindex="0">${coverHtml(g)}

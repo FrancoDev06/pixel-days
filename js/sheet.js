@@ -21,10 +21,13 @@ function quickPricesHtml(g, w, target) {
 }
 // Prix à proposer au vendeur, sous la cote
 function haggleHtml(g, w) {
-  const h = haggle(g, w);
+  const wants = wantsOf(w);
+  return wants.map(({ c }) => haggleLine(haggle(g, w, c), wants.length > 1 ? `${COND[c]} : ` : "")).join("");
+}
+function haggleLine(h, name) {
   if (!h) return "";
-  if (h.fine) return `<p class="haggle good">✓ Le prix vu (${euro(h.asked)}) est déjà bon : pas besoin de négocier.</p>`;
-  return `<p class="haggle">💬 Propose <b>${euro(h.open)}</b>, monte jusqu'à <b>${euro(h.top)}</b> <small>(${h.topSrc === "max" ? "ton max" : "la cote"})</small></p>`;
+  if (h.fine) return `<p class="haggle good">✓ ${name}Le prix vu (${euro(h.asked)}) est déjà bon : pas besoin de négocier.</p>`;
+  return `<p class="haggle">💬 ${name}Propose <b>${euro(h.open)}</b>, monte jusqu'à <b>${euro(h.top)}</b> <small>(${h.topSrc === "max" ? "ton max" : "la cote"})</small></p>`;
 }
 function closeSheet(fromHistory) {
   if ($("#sheet").hidden) return;
@@ -39,7 +42,7 @@ const segHtml = (field, opts, cur) => `<div class="seg full" data-field="${field
 function priceTable(g, w) {
   const regs = Object.keys(REGION).filter((r) => g.e?.[r] || g.pc?.[r]);
   if (!regs.length) return `<p class="muted small">Aucun prix eBay ni PriceCharting pour ce jeu.</p>`;
-  const cur = (r, c) => w && wantRegion(g, w) === r && wantCond(w) === c ? "cur" : "";
+  const cur = (r, c) => w && wantRegion(g, w) === r && wantsOf(w).some((x) => x.c === c) ? "cur" : "";
   const cell = (r, c) => {
     const e = g.e?.[r]?.[c], pc = g.pc?.[r]?.[c];
     return `<span class="${cur(r, c)}">${e ? `${e[2] ? "~" : ""}${euro(e[0])}<small>${e[1]} ${e[2] ? "annonce" : "vente"}${e[1] > 1 ? "s" : ""}</small>` : "—"}${pc != null ? `<small>PC ${euro(pc)}</small>` : ""}</span>`;
@@ -52,16 +55,18 @@ function priceTable(g, w) {
 }
 
 // Valeurs en cours de saisie, gardées quand la fiche est redessinée (priorité changée pendant la saisie…)
-const TYPED = ["of-price", "of-stand", "buy-price", "buy-stand", "buy-note"];
+const TYPED = [...Object.keys(COND).map((c) => "want-" + c), "of-price", "of-stand", "buy-price", "buy-stand", "buy-note"];
 
 function renderSheet() {
   if (!SH) return;
   const { g } = SH;
+  const focused = document.activeElement?.id;
   const typed = SH.shown === g.k ? Object.fromEntries(TYPED.map((id) => [id, $("#" + id)?.value])) : {};
   SH.shown = g.k;
   const w = wishOf(g), ref = refPrice(g, w), offers = offersOf(g);
-  const best = offers[0];
-  initBuy(w);
+  const best = bestOffer(g, w), wants = wantsOf(w);
+  if (!wants.some((x) => x.c === SH.offerC)) SH.offerC = wants[0].c;   // état de l'offre que je note
+  initBuy(w, best?.c);
   const fam = familyOf(g), owned = ownedIn(fam).filter(([x]) => x !== g);
   const edBtn = (x) => {
     const v = wishOf(x), r = edRegion(x) || wantRegion(x, v);
@@ -99,12 +104,13 @@ function renderSheet() {
 
   if (w && (!w.bought || SH.buying)) {
     // En haut : la cote et mon max en grand, la meilleure offre vue, et les deux gestes du salon
-    const cls = best ? priceClass(best.price, g, w) : "";
+    const cls = best ? priceClass(best.price, g, w, best.c) : "";
     html += `<div class="quick">
-      <div class="q-prices">
-        <div><span class="eyebrow">Cote ${ref ? `<small>${esc(ref.src)}</small>` : ""}</span><strong>${ref ? euro(ref.v) : "—"}</strong><small>${COND[wantCond(w)]} · ${REGION[wantRegion(g, w)]}</small></div>
-        <div><span class="eyebrow">Mon max</span><strong class="max">${w.price_max != null ? euro(w.price_max) : "—"}</strong><small>${w.price_max != null ? "" : "à fixer plus bas"}</small></div>
-        ${best ? `<div><span class="eyebrow">Vu à</span><strong class="${cls}">${euro(best.price)}</strong><small>${best.stand ? "stand " + esc(best.stand) : "offre notée"}</small></div>` : ""}
+      <div class="q-prices ${wants.length > 1 ? "many" : ""}">
+        ${wants.length > 1 ? wants.map((x) => { const r = refPrice(g, w, x.c);
+          return `<div><span class="eyebrow">${COND[x.c]}</span><strong class="max">${euro(x.price)}</strong><small>${r ? `cote ${euro(r.v)}` : "sans cote"}</small></div>`; }).join("") : `<div><span class="eyebrow">Cote ${ref ? `<small>${esc(ref.src)}</small>` : ""}</span><strong>${ref ? euro(ref.v) : "—"}</strong><small>${COND[wantCond(w)]} · ${REGION[wantRegion(g, w)]}</small></div>
+        <div><span class="eyebrow">Mon max</span><strong class="max">${w.price_max != null ? euro(w.price_max) : "—"}</strong><small>${w.price_max != null ? "" : "à fixer plus bas"}</small></div>`}
+        ${best ? `<div><span class="eyebrow">Vu à</span><strong class="${cls}">${euro(best.price)}</strong><small>${best.c ? COND[best.c] + " · " : ""}${best.stand ? "stand " + esc(best.stand) : "offre notée"}</small></div>` : ""}
       </div>
       ${haggleHtml(g, w)}
       <div class="two">
@@ -127,10 +133,11 @@ function renderSheet() {
     }
     if (SH.open === "offer" || offers.length) {
       html += `<div class="sh-sec"><span class="eyebrow">Offres repérées</span>
-        ${offers.map((o, i) => `<div class="offer"><div><b class="${priceClass(o.price, g, w)}">${euro(o.price)}</b>
-          <small>${o.stand ? `stand ${esc(o.stand)} · ` : ""}${new Date(o.at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</small></div>
+        ${offers.map((o, i) => `<div class="offer"><div><b class="${priceClass(o.price, g, w, o.c)}">${euro(o.price)}</b>
+          <small>${o.c ? `${COND[o.c]} · ` : ""}${o.stand ? `stand ${esc(o.stand)} · ` : ""}${new Date(o.at * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</small></div>
           <button class="btn" data-act="buy-offer" data-i="${i}">Acheté</button><button class="icon-btn" data-act="del-offer" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join("")}
-        ${SH.open === "offer" ? `<div class="form-box"><div class="two">
+        ${SH.open === "offer" ? `<div class="form-box">${wants.length > 1 ? `<div class="seg full" id="of-cond" role="group" aria-label="État proposé">${wants.map((x) =>
+          `<button class="${x.c === SH.offerC ? "active" : ""}" data-offer-c="${x.c}">${COND[x.c]}</button>`).join("")}</div>` : ""}<div class="two">
           <label class="field"><span>Prix demandé</span><input id="of-price" inputmode="decimal" placeholder="€"></label>
           <label class="field"><span>Stand</span><input id="of-stand" placeholder="ex. B12" value="${esc(standOrLast())}"></label>
         </div>
@@ -141,9 +148,11 @@ function renderSheet() {
     }
     html += `<div class="sh-sec"><span class="eyebrow">Priorité</span>${segHtml("priority", PRIO, prioOf(w))}</div>
       <div class="sh-sec"><span class="eyebrow">Ce que je cherche</span>
-        ${segHtml("condition", COND, wantCond(w))}
+        <div class="wants">${Object.keys(COND).map((c) => { const x = wants.find((y) => y.c === c);
+          return `<div class="${x ? "on" : ""}"><button data-want="${c}" aria-pressed="${!!x}">${x ? "✓ " : ""}${COND[c]}</button>${
+            x ? `<input id="want-${c}" data-want-price="${c}" inputmode="decimal" autocomplete="off" value="${String(x.price ?? "").replace(".", ",")}" placeholder="max €" aria-label="Mon prix max, ${COND[c]}">` : ""}</div>`; }).join("")}</div>
+        <p class="legend">Un ou plusieurs états, chacun avec ton prix max.</p>
         ${platRegion(g.p) ? "" : segHtml("region", REGION, wantRegion(g, w))}
-        <label class="field"><span>Mon prix max</span><input data-f="price_max" inputmode="decimal" value="${w.price_max ?? ""}" placeholder="—"></label>
       </div>`;
     if (!w.bought) html += `<div class="sh-sec"><button class="btn ghost block" data-act="remove">✕ Je n'en veux plus</button></div>`;
   }
@@ -151,6 +160,7 @@ function renderSheet() {
   html += `<div class="sh-sec"><span class="eyebrow">Prix</span>${priceTable(g, w)}</div>`;
   $("#sheet-body").innerHTML = html;
   for (const [id, v] of Object.entries(typed)) if (v != null && $("#" + id)) $("#" + id).value = v;
+  if (focused && focused !== document.activeElement?.id) $("#sheet-body").querySelector(`[id="${focused}"]`)?.focus();   // clavier gardé ouvert
   watchCovers($("#sheet-body"));
 }
 
@@ -166,9 +176,10 @@ function cibHtml() {
     <p class="legend">${repro ? "Cartmod : une reproduction, pas un original" : box && manual ? "Complet" : box ? "En boîte, sans notice" : manual ? "Loose avec sa notice (compté loose)" : "Loose : le jeu seul"}</p>`;
 }
 // Les choix d'achat (boîte, notice, édition) restent locaux jusqu'à « Valider l'achat » ; gardés quand la fiche est redessinée
-function initBuy(w) {
+// c : état de l'offre que j'achète, sinon le premier que je cherche
+function initBuy(w, c) {
   if (SH.buy?.k === SH.g.k) return;
-  const cond = SH.buying ? w?.bought_condition || wantCond(w) : wantCond(w);
+  const cond = SH.buying ? w?.bought_condition || wantCond(w) : c || wantCond(w);
   const box = cond !== "loose" && cond !== "cartmod";
   SH.buy = { k: SH.g.k, box, manual: cond === "complet" && !(SH.buying && w?.no_manual),
     repro: SH.buying ? !!w?.repro : cond === "cartmod", bought_region: SH.buying ? w?.bought_region : null };
@@ -186,7 +197,22 @@ $("#sheet").addEventListener("click", async (e) => {
     if (field.startsWith("bought_")) { SH.buy[field] = segBtn.dataset.v; return; }
     // Toucher la priorité déjà choisie l'enlève : le jeu reste voulu, sans priorité
     const v = field !== "priority" ? segBtn.dataset.v : +segBtn.dataset.v === prioOf(w) ? null : +segBtn.dataset.v;
-    await editGame(g, field === "condition" ? condFields(v) : { [field]: v });
+    await editGame(g, { [field]: v });
+    return;
+  }
+  const want = e.target.closest("[data-want]");
+  if (want) {
+    const c = want.dataset.want, list = wantsOf(w), next = list.filter((x) => x.c !== c);
+    if (next.length === list.length) next.push({ c, price: null });
+    if (!next.length) return toast("Il faut au moins un état : touche d'abord l'autre");
+    await editGame(g, wantsFields(next));
+    return;
+  }
+  const offerC = e.target.closest("[data-offer-c]");
+  if (offerC) {
+    SH.offerC = offerC.dataset.offerC;
+    $$("button", offerC.parentElement).forEach((b) => b.classList.toggle("active", b === offerC));
+    $("#of-price").dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   const qp = e.target.closest("[data-qp]");
@@ -211,6 +237,7 @@ $("#sheet").addEventListener("click", async (e) => {
   if (act === "open-buy" || act === "open-offer") {
     const want = act === "open-buy" ? "buy" : "offer";
     SH.open = SH.open === want ? null : want;
+    if (want === "buy" && !SH.buying) SH.buy = null;   // état repris de la meilleure offre
     renderSheet();
     $(want === "buy" ? "#buy-price" : "#of-price")?.focus();
     return;
@@ -229,7 +256,7 @@ $("#sheet").addEventListener("click", async (e) => {
     if (price == null) return toast("Tape le prix demandé", { error: true });
     if (stand) await saveSettings({ lastStand: stand });
     $("#of-price").value = "";
-    await addOffer(g, price, stand);
+    await addOffer(g, price, stand, wantsOf(w).length > 1 ? SH.offerC : null);
   }
   if (act === "del-offer") {
     const o = offersOf(g)[+e.target.closest("[data-i]").dataset.i];
@@ -237,6 +264,7 @@ $("#sheet").addEventListener("click", async (e) => {
   }
   if (act === "buy-offer") {
     const o = offersOf(g)[+e.target.closest("[data-i]").dataset.i];
+    if (o.c) { SH.buy = null; initBuy(w, o.c); }
     await buy(g, { price_paid: o.price, stand: o.stand });
   }
   if (act === "buy") {
@@ -269,34 +297,37 @@ async function buy(g, values) {
   if (navigator.vibrate) navigator.vibrate(40);
 }
 
-// Prix max et autres champs : enregistrés en quittant le champ
+// Mes prix max, un par état voulu : enregistrés en quittant le champ. La fiche est redessinée un peu après :
+// toucher un autre état juste après avoir tapé un prix doit marcher du premier coup
 $("#sheet").addEventListener("change", async (e) => {
-  const input = e.target.closest("input[data-f]");
+  const input = e.target.closest("input[data-want-price]");
   if (!input || !SH) return;
   const v = num(input.value);
   if (input.value.trim() && v == null) return toast("Prix illisible", { error: true });
-  await editGame(SH.g, { [input.dataset.f]: v });
+  const { g } = SH;
+  await putEdit(g, wantsFields(wantsOf(wishOf(g)).map((x) => x.c === input.dataset.wantPrice ? { c: x.c, price: v } : x)));
+  setTimeout(refreshAll, 350);
 });
 // Couleur du prix demandé pendant la frappe
 $("#sheet").addEventListener("input", (e) => {
   if (e.target.id !== "of-price" || !SH) return;
-  const p = num(e.target.value), cls = priceClass(p, SH.g);
+  const p = num(e.target.value), cls = priceClass(p, SH.g, undefined, SH.offerC);
   e.target.className = cls;
-  const w = wishOf(SH.g), limit = w?.price_max ?? refPrice(SH.g, w)?.v;
+  const w = wishOf(SH.g), limit = limitOf(SH.g, w, SH.offerC), mine = wantsOf(w).find((x) => x.c === SH.offerC)?.price != null;
   $("#of-hint").innerHTML = p == null || limit == null ? "Vert : sous mon prix max · orange : jusqu'à 15 % au-dessus · rouge : trop cher."
-    : `<span class="${cls}">${p === limit ? "pile à" : p < limit ? `${euro(limit - p)} sous` : `${euro(p - limit)} au-dessus de`} ${w?.price_max != null ? "mon prix max" : "la référence"} (${euro(limit)})</span>`;
+    : `<span class="${cls}">${p === limit ? "pile à" : p < limit ? `${euro(limit - p)} sous` : `${euro(p - limit)} au-dessus de`} ${mine ? "mon prix max" : "la référence"} (${euro(limit)})</span>`;
 });
 window.addEventListener("popstate", () => { closeSheet(true); closeSeller(true); });
 
 /* ------------------------------------------------------------------ mode vendeur */
 async function openSeller(g) {
-  const w = wishOf(g), ref = refPrice(g, w);
+  const w = wishOf(g), refs = wantsOf(w).map((x) => ({ ...x, ref: refPrice(g, w, x.c) })).filter((x) => x.ref);   // la cote de chaque état voulu
   const url = await coverUrl(g.k);
   const el = $("#seller");
   el.innerHTML = `<button class="icon-btn close" data-close-seller aria-label="Fermer">✕</button>
     ${url ? `<img src="${url}" alt="">` : ""}
-    <h1>${esc(g.t)}</h1><div class="plat">${esc(platName(g.p))} · ${REGION[wantRegion(g, w)]} · ${COND[wantCond(w)]}</div>
-    ${ref ? `<div class="big">${euro(ref.v)}</div><div class="src">${ref.src === "eBay" ? `médiane de ${ref.n} vente${ref.n > 1 ? "s" : ""} eBay` : ref.src}</div>` : `<div class="src">Pas de prix de référence</div>`}`;
+    <h1>${esc(g.t)}</h1><div class="plat">${esc(platName(g.p))} · ${REGION[wantRegion(g, w)]} · ${condText(w)}</div>
+    ${refs.length ? refs.map(({ c, ref }) => `<div class="big">${euro(ref.v)}</div><div class="src">${wantsOf(w).length > 1 ? `${COND[c]} · ` : ""}${ref.src === "eBay" ? `médiane de ${ref.n} vente${ref.n > 1 ? "s" : ""} eBay` : ref.src}</div>`).join("") : `<div class="src">Pas de prix de référence</div>`}`;
   el.hidden = false;
   history.pushState({ seller: true }, "");
 }
