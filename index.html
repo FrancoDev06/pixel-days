@@ -111,8 +111,9 @@
       <div class="field-row"><input id="wifi-key" placeholder="Code de synchro" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code de synchro"></div>
       <label class="check"><input type="checkbox" id="wifi-covers"> Avec les jaquettes (plus long, à faire une fois)</label>
       <button class="btn primary block" id="wifi-sync">⇅ Synchroniser</button>
+      <p class="muted small" id="sync-state"></p>
       <div class="progress" id="wifi-progress" hidden><div class="bar"><div class="bar-fill" id="wifi-bar"></div></div><small id="wifi-msg"></small></div>
-      <p class="muted small">Envoie tes achats au PC, puis reçoit le pack à jour. Chrome demande une fois l'accès aux appareils du réseau local : accepte.</p>
+      <p class="muted small">Tes choix sont les mêmes sur le PC et le téléphone : le plus récent gagne, jeu par jeu. À faire une fois sur chaque appareil, avec la même adresse et le même code. Chrome demande une fois l'accès aux appareils du réseau local : accepte.</p>
     </div>
     <div class="card">
       <h2>Pack MobyVault (fichier)</h2>
@@ -134,7 +135,7 @@
       <p class="muted" id="sync-info"></p>
       <button class="btn primary block" id="export">⤓ Exporter mes achats</button>
       <p class="muted small">Dans MobyVault : Réglages → Pixel Days → Importer les achats du téléphone.</p>
-      <button class="btn ghost block" id="clear-edits">Effacer mes modifications (après import sur le PC)</button>
+      <button class="btn ghost block" id="clear-edits">Effacer les modifications de cet appareil</button>
     </div>
     <div class="card">
       <h2>Version de l'appli</h2>
@@ -257,6 +258,7 @@
 <script src="js/db.js"></script>
 <script src="js/zip.js"></script>
 <script src="js/data.js"></script>
+<script src="js/sync.js"></script>
 <script src="js/covers.js"></script>
 <script src="js/list.js"></script>
 <script src="js/sheet.js"></script>

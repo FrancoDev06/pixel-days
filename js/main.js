@@ -57,6 +57,7 @@ function refreshAll() {
   const go = new URLSearchParams(location.search).get("go");
   if (go) history.replaceState(null, "", location.pathname);
   show(!S.pack ? "settings" : go === "scan" || go === "search" ? go : "list");
+  startAutoSync();
   // Rappel d'export : au démarrage, au retour dans l'appli, et toutes les 10 min
   setTimeout(remindExport, 4000);
   setInterval(remindExport, 10 * 60000);

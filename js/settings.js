@@ -6,6 +6,7 @@ async function renderSettings() {
   $("#app-version").textContent = `Version du ${APP_VERSION}`;
   $("#wifi-addr").value = S.settings.wifi_addr || "";
   $("#wifi-key").value = S.settings.wifi_key || "";
+  renderSyncState();
   $("#wifi-covers").checked = !(await DB.count("covers"));
   $("#pack-info").innerHTML = p
     ? `Pack du ${new Date(p.created * 1000).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })} : <b>${fmt(p.games.length)}</b> jeux,
@@ -53,10 +54,9 @@ $("#wifi-sync").addEventListener("click", async (e) => {
   box.hidden = false;
   $("#wifi-bar").style.width = "0%";
   try {
-    const r = await wifiSync(addr, key, $("#wifi-covers").checked,
-      (pct, msg) => { $("#wifi-bar").style.width = pct * 100 + "%"; $("#wifi-msg").textContent = msg; });
-    const s = r.sent;
-    toast(`Synchro faite : ${s.bought} achat(s) envoyé(s), pack de ${fmt(r.games)} jeux reçu${r.covers ? ` avec ${fmt(r.covers)} jaquettes` : ""}`);
+    const r = await exclusive(() => wifiSync(addr, key, $("#wifi-covers").checked,
+      (pct, msg) => { $("#wifi-bar").style.width = pct * 100 + "%"; $("#wifi-msg").textContent = msg; }));
+    toast(`Synchro faite : ${fmt(r.sent)} choix envoyé(s), ${fmt(r.got)} reçu(s), pack de ${fmt(r.games)} jeux reçu${r.covers ? ` avec ${fmt(r.covers)} jaquettes` : ""}`);
     box.hidden = true;
   } catch (err) {
     $("#wifi-msg").textContent = "Échec : " + err.message;
@@ -151,10 +151,14 @@ function remindExport() {
   toast(`⚠ ${n} achat${n > 1 ? "s" : ""} ou offre${n > 1 ? "s" : ""} pas sauvegardé${n > 1 ? "s" : ""} depuis ${h} h`, { undo: exportPurchases, label: "Exporter", duration: 12000 });
 }
 $("#clear-edits").addEventListener("click", async (e) => {
-  if (!confirmTap(e.currentTarget, "Appuie à nouveau : tes modifications seront effacées du téléphone")) return;
-  await Promise.all([DB.clear("edits"), DB.clear("offers")]);
-  S.edits.clear();
-  S.offers = S.offers.filter((o) => o.fromPack);
-  toast("Modifications effacées : réimporte un pack à jour depuis MobyVault");
+  if (!confirmTap(e.currentTarget, "Appuie à nouveau : tes modifications seront effacées de cet appareil")) return;
+  await exclusive(async () => {
+    await Promise.all([DB.clear("edits"), DB.clear("offers")]);
+    S.edits.clear();
+    S.gone.clear();
+    S.offers = S.offers.filter((o) => o.fromPack);
+    await saveSettings({ share: {} });   // la prochaine synchro reprend toute la version commune
+  });
+  toast("Modifications effacées ici : la synchro reprend la version commune du PC");
   refreshAll();
 });

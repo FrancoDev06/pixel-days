@@ -16,10 +16,11 @@ const REGION = { JP: "JAP", EU: "EU", US: "US" };
 const COND = { loose: "Loose", boxed: "Boxed", complet: "Complet", cartmod: "Cartmod" };
 const PRIO = { 1: "Indispensable", 2: "Envie", 3: "Bonus" };
 const EVENT = "Pixel Days 2027";
-const APP_VERSION = "30 décembre 2026 (sans rappel)";   // affichée dans Réglages, à changer à chaque publication
+const APP_VERSION = "31 décembre 2026 (synchro automatique)";   // affichée dans Réglages, à changer à chaque publication
 
-// S.pack : contenu importé depuis MobyVault ; S.edits : ce que j'ai modifié sur le téléphone (gardé entre deux imports)
-const S = { pack: null, games: [], byKey: new Map(), edits: new Map(), offers: [], codes: new Map(), settings: {}, view: "list" };
+// S.pack : contenu importé depuis MobyVault ; S.edits : ce que j'ai modifié sur le téléphone (gardé entre deux imports) ;
+// S.gone : choix annulés et offres supprimées (clé → heure), pour les annuler aussi sur l'autre appareil
+const S = { pack: null, games: [], byKey: new Map(), edits: new Map(), gone: new Map(), offers: [], codes: new Map(), settings: {}, view: "list" };
 const keyOf = (p, g) => `${p}/${g}`;
 
 let toastTimer;

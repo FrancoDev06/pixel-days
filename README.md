@@ -16,7 +16,9 @@ Les données viennent de [MobyVault](../wishList) (projet voisin). Elles sont im
 1. Dans MobyVault : **Réglages → Pixel Days → Synchro Wi-Fi → Activer**. L'adresse du PC (ex. `192.168.1.12:8766`) et un code de synchro s'affichent. Windows peut demander d'autoriser Python sur les réseaux privés : accepte.
 2. Dans l'appli, téléphone sur le même Wi-Fi : **Réglages → Synchro Wi-Fi**, saisis l'adresse et le code (une seule fois), coche *Avec les jaquettes* la première fois, puis **⇅ Synchroniser**. Chrome demande l'accès aux appareils du réseau local : accepte.
 
-La synchro envoie d'abord tes achats, offres et codes-barres au PC (comme l'export), puis reçoit et importe le pack à jour. À refaire avant et après le salon.
+La synchro échange tes choix (priorités, achats, offres, codes-barres, budget, avancement du tri), puis reçoit et importe le pack à jour.
+
+**PC et téléphone toujours pareils** : fais cette première synchro sur chaque appareil où tu ouvres Pixel Days (navigateur du PC et téléphone), avec la même adresse et le même code. Ensuite elle se fait seule quand l'appli est ouverte : à l'ouverture, au retour dessus, quelques secondes après un choix et chaque minute. Le choix le plus récent gagne, jeu par jeu ; une annulation est reprise aussi. MobyVault doit être ouvert et l'appareil sur le même Wi-Fi ; sinon les choix attendent la prochaine connexion.
 
 L'appli fonctionne alors sans réseau. Pour mettre les prix à jour, importe un pack **Données seules** : les jaquettes déjà dans le téléphone sont gardées, tout comme tes achats, offres et priorités.
 
@@ -53,6 +55,7 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | `js/db.js` | IndexedDB : pack, jaquettes, modifications, offres, codes-barres, réglages. |
 | `js/zip.js` | Lecture du pack par morceaux (`File.slice`), ZIP64, deflate via `DecompressionStream`. |
 | `js/data.js` | Fusion pack + modifications, prix de référence, offres, import du pack, export des achats, synchro Wi-Fi (`fetch` avec `targetAddressSpace: "local"` : Chrome autorise la page https à joindre le PC en http sur le réseau local, après accord). |
+| `js/sync.js` | Mêmes choix sur tous les appareils : échange avec la version commune gardée par MobyVault, synchro automatique. |
 | `js/covers.js` | Jaquettes chargées à l'affichage. |
 | `js/list.js` | Liste, ce qu'il reste à trouver, filtres, vues, barre A–Z, recherche tolérante. |
 | `js/sheet.js` | Fiche jeu, achat, mode vendeur. |
@@ -63,7 +66,7 @@ HTML / CSS / JavaScript sans framework ni build, publié tel quel sur GitHub Pag
 | `js/recap.js` | Bilan du salon dessiné dans un `canvas`, partagé par `navigator.share`. |
 | `js/settings.js` | Réglages, écran allumé (`Wake Lock`), export. |
 
-Les modifications faites sur le téléphone sont gardées à part du pack (store `edits`). Réimporter un pack ne les efface donc pas. Elles sont effacées seulement par **Réglages → Effacer mes modifications**, une fois importées sur le PC.
+Les modifications faites sur le téléphone sont gardées à part du pack (store `edits`). Réimporter un pack ne les efface donc pas. **Réglages → Effacer les modifications de cet appareil** les retire ; la synchro suivante reprend la version commune du PC.
 
 Le stockage est déclaré persistant dès le démarrage (`navigator.storage.persist()`) : Android ne l'efface pas pour faire de la place.
 

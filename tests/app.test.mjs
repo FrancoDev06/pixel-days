@@ -7,7 +7,8 @@ import { deflateRawSync, crc32 } from "node:zlib";
 import vm from "node:vm";
 
 function load(...files) {
-  const ctx = vm.createContext({ Blob, Response, DecompressionStream, TextDecoder, console, Date, navigator: {} });
+  const ctx = vm.createContext({ Blob, Response, DecompressionStream, TextDecoder, console, Date, navigator: {}, setTimeout: () => 0, clearTimeout: () => {} });
+  if (files.includes("data.js")) files.splice(files.indexOf("data.js") + 1, 0, "sync.js");
   for (const f of files) vm.runInContext(readFileSync(new URL(`../js/${f}`, import.meta.url), "utf8"), ctx, { filename: f });
   return (expr) => vm.runInContext(expr, ctx);
 }
@@ -476,4 +477,59 @@ test("rappel d'export : seulement pour des achats ou offres pas sauvegardés dep
   assert.equal(run("exportDue")(1000 + 3 * 3600), 3);
   S.settings.exported_at = 2000;
   assert.equal(run("exportDue")(1000 + 3 * 3600), 0);
+});
+
+/* ------------------------------------------------------------------ mêmes choix sur le PC et le téléphone */
+// Une copie de l'appli reliée à un faux MobyVault, qui garde la version commune comme pixeldays/share.py
+function device(hub) {
+  const run = load("core.js", "data.js");
+  run(`var refreshAll = () => {}, toast = () => {}, DB = { put: async () => {}, putMany: async () => {}, del: async () => {}, tx: async () => 1 };
+       setPack({ preferred: "EU", platforms: [{ id: 9, name: "Mega Drive" }], games: [{ p: 9, g: 3, t: "Sonic", w: { priority: 3 } }, { p: 9, g: 4, t: "Columns", w: {} }] })`);
+  run("globalThis").fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    hub.rev++;
+    for (const r of body.records) if (!hub.all.has(r.k) || r.at > hub.all.get(r.k).at) hub.all.set(r.k, { ...r, rev: hub.rev });
+    const since = body.id === hub.id ? body.rev : 0;
+    return new Response(JSON.stringify({ id: hub.id, rev: hub.rev, received: body.records.length, records: [...hub.all.values()].filter((r) => r.rev > since) }));
+  };
+  const S = run("S");
+  return { S, run, game: (g) => S.byKey.get(`9/${g}`), sync: () => run("shareSync")("http://pc", "x") };
+}
+
+test("synchro : le téléphone reprend les choix du PC, le plus récent gagne, les siens restent", async () => {
+  const hub = { id: "a", rev: 0, all: new Map() }, pc = device(hub), tel = device(hub);
+  tel.S.edits.set("9/3", { p: 9, g: 3, priority: 2, changed_at: 100 });
+  tel.S.edits.set("9/4", { p: 9, g: 4, priority: 2, changed_at: 100 });
+  await pc.run("putEdit")(pc.game(3), { priority: 1 });
+  await pc.run("saveSettings")({ budget: 400 });
+  await pc.sync(); await tel.sync(); await pc.sync();
+  for (const d of [pc, tel]) {
+    assert.equal(d.S.edits.get("9/3").priority, 1);
+    assert.equal(d.S.edits.get("9/4").priority, 2);
+    assert.equal(d.S.settings.budget, 400);
+  }
+  assert.equal((await tel.sync()).got, 0);
+});
+
+test("synchro : une annulation et une offre supprimée le sont aussi sur l'autre appareil", async () => {
+  const hub = { id: "a", rev: 0, all: new Map() }, pc = device(hub), tel = device(hub);
+  const before = await pc.run("putEdit")(pc.game(3), { removed: 1 });
+  await pc.run("addOffer")(pc.game(4), 20, "B12");
+  await pc.sync(); await tel.sync();
+  assert.equal(tel.run("wishOf")(tel.game(3)), null);
+  assert.equal(tel.S.offers.length, 1);
+  await pc.run("restoreEdit")(pc.game(3), before);
+  await tel.run("removeOffer")(tel.S.offers[0]);
+  await pc.sync(); await tel.sync(); await pc.sync();
+  assert.equal(tel.run("wishOf")(tel.game(3)).priority, 3);
+  assert.equal(pc.S.offers.length, 0);
+});
+
+test("synchro : version commune recréée sur le PC, tout est renvoyé", async () => {
+  const hub = { id: "a", rev: 0, all: new Map() }, pc = device(hub);
+  pc.S.edits.set("9/3", { p: 9, g: 3, priority: 1, changed_at: 100 });
+  await pc.sync();
+  Object.assign(hub, { id: "b", rev: 0, all: new Map() });
+  await pc.sync();
+  assert.equal(hub.all.get("9/3").v.priority, 1);
 });

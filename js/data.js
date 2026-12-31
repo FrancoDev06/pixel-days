@@ -6,7 +6,8 @@ async function loadAll() {
   const [pack, edits, offers, codes, settings] = await Promise.all([
     DB.get("kv", "pack"), DB.all("edits"), DB.all("offers"), DB.all("codes"), DB.get("kv", "settings")]);
   S.settings = settings || {};
-  S.edits = new Map(edits);
+  S.edits = new Map(edits.filter(([, e]) => !e.gone));
+  S.gone = new Map(edits.filter(([, e]) => e.gone).map(([k, e]) => [k, e.changed_at]));
   S.offers = offers.map(([, o]) => o);
   S.codes = new Map(Object.entries(pack?.barcodes || {}));
   for (const [code, pg] of codes) S.codes.set(code, pg);
@@ -56,7 +57,7 @@ function setPack(pack) {
   }
   // Offres déjà importées sur le PC lors d'un salon précédent
   for (const o of pack?.offers || []) {
-    if (!S.offers.some((x) => x.p === o.p && x.g === o.g && x.at === o.at)) S.offers.push({ ...o, fromPack: true });
+    if (!S.gone.has(`o:${o.p}/${o.g}/${o.at}`) && !S.offers.some((x) => x.p === o.p && x.g === o.g && x.at === o.at)) S.offers.push({ ...o, fromPack: true });
   }
 }
 
@@ -181,17 +182,27 @@ function wantAgain(g) {
   return { added: true, removed: null, skipped: null, tag: EVENT, condition: "loose", region: edRegion(g) || wantRegion(g, null) };
 }
 
+// Heure du dernier choix d'un jeu (-1 : aucun), et d'un nouveau : toujours après, même si les horloges diffèrent
+const stampOf = (k) => S.edits.has(k) ? S.edits.get(k).changed_at || 0 : S.gone.get(k) ?? -1;
+const newStamp = (k) => Math.max(Date.now() / 1000, stampOf(k) + 0.001);
+
 // Enregistre une modification ; renvoie l'état d'avant, pour annuler avec restoreEdit
 async function putEdit(g, changes) {
   const before = S.edits.has(g.k) ? { ...S.edits.get(g.k) } : null;
-  const next = { ...(before || {}), ...changes, p: g.p, g: g.g, title: g.t, changed_at: Date.now() / 1000 };
+  const next = { ...(before || {}), ...changes, p: g.p, g: g.g, title: g.t, changed_at: newStamp(g.k) };
   S.edits.set(g.k, next);
+  S.gone.delete(g.k);
   await DB.put("edits", next, g.k);
+  syncSoon();
   return before;
 }
 async function restoreEdit(g, before) {
-  if (before) { S.edits.set(g.k, before); await DB.put("edits", before, g.k); }
-  else { S.edits.delete(g.k); await DB.del("edits", g.k); }
+  // Annuler est aussi un choix, daté de maintenant : l'autre appareil l'annule à son tour
+  const at = newStamp(g.k), next = before ? { ...before, changed_at: at } : { gone: 1, changed_at: at };
+  if (before) { S.edits.set(g.k, next); S.gone.delete(g.k); }
+  else { S.edits.delete(g.k); S.gone.set(g.k, at); }
+  await DB.put("edits", next, g.k);
+  syncSoon();
 }
 
 let lastUndo = null;
@@ -206,24 +217,31 @@ async function addOffer(g, price, stand, c) {
   const o = { p: g.p, g: g.g, price, stand: stand || "", at: Date.now() / 1000, ...(c ? { c } : {}) };   // c : état de l'exemplaire
   o.id = await DB.tx("offers", "readwrite", (s) => s.add(o));
   S.offers.push(o);
+  syncSoon();
   toast(`Offre notée : ${euro(price)}${stand ? ` (stand ${stand})` : ""}`, {
-    undo: async () => { S.offers = S.offers.filter((x) => x !== o); await DB.del("offers", o.id); refreshAll(); },
+    undo: () => removeOffer(o),
   });
   refreshAll();
 }
 async function removeOffer(o) {
   S.offers = S.offers.filter((x) => x !== o);
   if (o.id != null) await DB.del("offers", o.id);
+  const k = offerKey(o), at = Date.now() / 1000;
+  S.gone.set(k, at);
+  await DB.put("edits", { gone: 1, changed_at: at }, k);
+  syncSoon();
   refreshAll();
 }
 
 async function learnCode(code, g) {
   S.codes.set(code, [g.p, g.g]);
   await DB.put("codes", [g.p, g.g], code);
+  if (S.settings.share) { await saveSettings({ share: { ...S.settings.share, pushed: 0 } }); syncSoon(); }   // code sans date : tout renvoyer
 }
 
 async function saveSettings(changes) {
   Object.assign(S.settings, changes);
+  for (const s of SHARED_SETTINGS) if (s in changes) { S.settings.at = { ...S.settings.at, [s]: Date.now() / 1000 }; syncSoon(); }
   await DB.put("kv", S.settings, "settings");
 }
 
@@ -354,17 +372,7 @@ async function wifiFetch(base, key, path, init = {}) {
   }
   return res;
 }
-// Envoie les achats, puis reçoit et importe le pack. progress(part 0..1, message)
-async function wifiSync(addr, key, withCovers, progress) {
-  const base = wifiBase(addr);
-  progress(0, "Connexion au PC…");
-  await wifiFetch(base, key, "/pixeldays/hello");
-  const payload = exportPayload();
-  progress(0, "Envoi de tes achats…");
-  const sent = await (await wifiFetch(base, key, "/pixeldays/import", { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })).json();
-  await saveSettings({ exported_at: Date.now() / 1000 });
-  progress(0, "Préparation du pack sur le PC…");
+async function fetchPack(base, key, withCovers, progress) {
   const res = await wifiFetch(base, key, `/pixeldays/pack${withCovers ? "?covers=1" : ""}`);
   // Morceaux regroupés en Blob tous les ~16 Mo : Chrome les range sur le disque, pas en mémoire
   const reader = res.body.getReader(), blobs = [];
@@ -378,21 +386,33 @@ async function wifiSync(addr, key, withCovers, progress) {
     if (size >= 16e6) { blobs.push(new Blob(parts)); parts = []; size = 0; }
     progress(0, `Réception du pack : ${(got / 1e6).toFixed(1)} Mo`);
   }
-  const r = await importPack(new Blob([...blobs, ...parts], { type: "application/zip" }), progress);
-  return { sent, ...r };
+  return new Blob([...blobs, ...parts], { type: "application/zip" });
+}
+// Échange les choix (sync.js), puis reçoit et importe le pack. progress(part 0..1, message)
+async function wifiSync(addr, key, withCovers, progress) {
+  const base = wifiBase(addr);
+  progress(0, "Connexion au PC…");
+  await wifiFetch(base, key, "/pixeldays/hello");
+  progress(0, "Échange de tes choix…");
+  const shared = await shareSync(base, key);
+  progress(0, "Préparation du pack sur le PC…");
+  const r = await importPack(await fetchPack(base, key, withCovers, progress), progress);
+  return { ...shared, ...r };
 }
 
 /* ------------------------------------------------------------------ export des achats */
+// Une modification au format de MobyVault (pixeldays/sync.py)
+function exportItem(e) {
+  // « Je n'en veux plus » ; écarté : aussi « Pas pour l'instant » sur le PC
+  if (e.removed || e.skipped) return { p: e.p, g: e.g, title: e.title, removed: 1, ...(e.skipped ? { skipped: 1 } : {}) };
+  const { changed_at, added, removed, ...rest } = e;
+  const g = S.byKey.get(keyOf(e.p, e.g));
+  if (added && !g?.w) Object.assign(rest, { tag: rest.tag || EVENT, condition: rest.condition || "loose",
+    region: rest.region || (g ? wantRegion(g, null) : S.pack?.preferred) });
+  return rest;
+}
 function exportPayload() {
-  const items = [...S.edits.values()].map((e) => {
-    // « Je n'en veux plus » ; écarté : aussi « Pas pour l'instant » sur le PC
-    if (e.removed || e.skipped) return { p: e.p, g: e.g, title: e.title, removed: 1, ...(e.skipped ? { skipped: 1 } : {}) };
-    const { changed_at, added, removed, ...rest } = e;
-    const g = S.byKey.get(keyOf(e.p, e.g));
-    if (added && !g?.w) Object.assign(rest, { tag: rest.tag || EVENT, condition: rest.condition || "loose",
-      region: rest.region || (g ? wantRegion(g, null) : S.pack?.preferred) });
-    return rest;
-  });
+  const items = [...S.edits.values()].map(exportItem);
   const codes = Object.fromEntries([...S.codes].filter(([c]) => !(S.pack?.barcodes || {})[c]));
   return { app: "pixel-days", version: 1, exported: Date.now() / 1000, event: EVENT,
     items, offers: S.offers.filter((o) => !o.fromPack).map(({ p, g, stand, price, at }) => ({ p, g, stand, price, at })), barcodes: codes };
